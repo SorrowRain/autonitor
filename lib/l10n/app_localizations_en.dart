@@ -211,6 +211,19 @@ class AppLocalizationsEn extends AppLocalizations {
   String get browser_login => 'Login via Browser';
 
   @override
+  String get browser_done => 'Done';
+
+  @override
+  String get browser_back => 'Previous web page';
+
+  @override
+  String get browser_forward => 'Next web page';
+
+  @override
+  String get browser_login_error =>
+      'Couldn’t finish signing in. Please try again.';
+
+  @override
   String get manual_cookie => 'Manual Cookie Input';
 
   @override

@@ -274,6 +274,10 @@
     "description": "Localized text for the choose_login_method message."
   },
   "browser_login": "Login via Browser",
+  "browser_done": "Done",
+  "browser_back": "Previous web page",
+  "browser_forward": "Next web page",
+  "browser_login_error": "Couldn’t finish signing in. Please try again.",
   "@browser_login": {
     "description": "Localized text for the browser_login message."
   },

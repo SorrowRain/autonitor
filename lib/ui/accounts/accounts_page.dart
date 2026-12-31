@@ -33,7 +33,11 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     if (source == 'browser') {
       final result = await Navigator.push<String>(
         context,
-        MaterialPageRoute(builder: (_) => const WebViewLoginPage()),
+        MaterialPageRoute(
+          // Keep the iOS edge swipe for WKWebView's own history.
+          fullscreenDialog: Platform.isIOS,
+          builder: (_) => const WebViewLoginPage(),
+        ),
       );
 
       if (!context.mounted) return;

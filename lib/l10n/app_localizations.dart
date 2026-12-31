@@ -474,6 +474,30 @@ abstract class AppLocalizations {
   /// **'Login via Browser'**
   String get browser_login;
 
+  /// No description provided for @browser_done.
+  ///
+  /// In en, this message translates to:
+  /// **'Done'**
+  String get browser_done;
+
+  /// No description provided for @browser_back.
+  ///
+  /// In en, this message translates to:
+  /// **'Previous web page'**
+  String get browser_back;
+
+  /// No description provided for @browser_forward.
+  ///
+  /// In en, this message translates to:
+  /// **'Next web page'**
+  String get browser_forward;
+
+  /// No description provided for @browser_login_error.
+  ///
+  /// In en, this message translates to:
+  /// **'Couldn’t finish signing in. Please try again.'**
+  String get browser_login_error;
+
   /// Localized text for the manual_cookie message.
   ///
   /// In en, this message translates to:

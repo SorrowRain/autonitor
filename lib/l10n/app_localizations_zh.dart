@@ -209,6 +209,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get browser_login => '浏览器登录';
 
   @override
+  String get browser_done => '完成';
+
+  @override
+  String get browser_back => '上一网页';
+
+  @override
+  String get browser_forward => '下一网页';
+
+  @override
+  String get browser_login_error => '未能完成登录，请重试。';
+
+  @override
   String get manual_cookie => '输入Cookie';
 
   @override
@@ -1453,6 +1465,18 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get browser_login => '透過瀏覽器登入';
+
+  @override
+  String get browser_done => '完成';
+
+  @override
+  String get browser_back => '上一個網頁';
+
+  @override
+  String get browser_forward => '下一個網頁';
+
+  @override
+  String get browser_login_error => '無法完成登入，請再試一次。';
 
   @override
   String get manual_cookie => '鍵入Cookie';

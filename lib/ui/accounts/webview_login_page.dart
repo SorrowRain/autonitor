@@ -1,13 +1,14 @@
-import 'dart:io';
-
 import 'package:autonitor/services/log_service.dart';
 import 'package:autonitor/utils/login_cookies.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/app_localizations.dart';
 import 'login_web_history.dart';
+
+enum _DocumentState { loading, ready, failed, interrupted }
 
 class WebViewLoginPage extends StatefulWidget {
   const WebViewLoginPage({super.key});
@@ -21,15 +22,23 @@ class _WebViewLoginPageState extends State<WebViewLoginPage>
   final Uri _url = Uri.parse('https://x.com/login');
   final CookieManager _cookieManager = CookieManager.instance();
   final _history = LoginWebHistory();
+  final _isIOS = defaultTargetPlatform == TargetPlatform.iOS;
+  late InAppWebViewController _controller;
 
   bool _hasFoundAuthTokenInLastCheck = false;
   bool _checking = false;
-  bool _ready = !Platform.isIOS;
+  bool _storeCleared = false;
+  bool _canReload = false;
+  _DocumentState _document = _DocumentState.loading;
+
+  bool get _ready => !_isIOS || _document == _DocumentState.ready;
+  bool get _loadFailed => _document == _DocumentState.failed;
+  bool get _canRetry => _loadFailed || _document == _DocumentState.interrupted;
 
   @override
   void initState() {
     super.initState();
-    if (Platform.isIOS) WidgetsBinding.instance.addObserver(this);
+    if (_isIOS) WidgetsBinding.instance.addObserver(this);
   }
 
   @override
@@ -64,7 +73,7 @@ class _WebViewLoginPageState extends State<WebViewLoginPage>
       final cookies = dedupeCookies(
         await _cookieManager.getCookies(url: WebUri('https://x.com')),
       );
-      if (!_isCurrent) return;
+      if (!_isCurrent || !_ready) return;
       final missing = missingLoginCookies(cookies);
       _hasFoundAuthTokenInLastCheck = !missing.contains('auth_token');
       if (cookies.isEmpty) {
@@ -93,7 +102,7 @@ class _WebViewLoginPageState extends State<WebViewLoginPage>
       header,
       style: const TextStyle(fontSize: 12),
     );
-    if (Platform.isIOS) {
+    if (_isIOS) {
       return ios.showCupertinoDialog<bool>(
         context: context,
         builder: (dialog) => ios.CupertinoAlertDialog(
@@ -132,38 +141,82 @@ class _WebViewLoginPageState extends State<WebViewLoginPage>
     );
   }
 
-  // Clear the shared WKWebView store before the first request. Never attempt
-  // to confirm a previous account if the reset failed or the route was closed.
   Future<void> _onWebViewCreated(InAppWebViewController controller) async {
-    if (!Platform.isIOS) {
+    if (!_isIOS) {
       await _cookieManager.removeSessionCookies();
       await InAppWebViewController.clearAllCache();
       return;
     }
+    _controller = controller;
     _history.attach(controller);
+    _storeCleared = _canReload = false;
+    await _loadDocument();
+  }
+
+  void _setDocument(_DocumentState state) {
+    if (mounted && _document != state) setState(() => _document = state);
+  }
+
+  Future<void> _loadDocument() async {
+    final controller = _controller;
+    _setDocument(_DocumentState.loading);
     try {
-      await WebStorageManager.instance().removeDataModifiedSince(
-        dataTypes: WebsiteDataType.ALL,
-        date: DateTime.fromMillisecondsSinceEpoch(0),
-      );
-      if (!_isCurrent) return;
-      await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(_url)));
-      if (mounted) setState(() => _ready = true);
+      // Reset once before the first request. Never clear a login in progress
+      // or reconstruct a failed redirect URL when the user retries.
+      if (!_storeCleared) {
+        await WebStorageManager.instance().removeDataModifiedSince(
+          dataTypes: WebsiteDataType.ALL,
+          date: DateTime.fromMillisecondsSinceEpoch(0),
+        );
+        if (!mounted || controller != _controller) return;
+        _storeCleared = true;
+        if (!_isCurrent) {
+          _setDocument(_DocumentState.interrupted);
+          return;
+        }
+      }
+      if (_canReload) {
+        await controller.reload();
+      } else {
+        await controller.loadUrl(urlRequest: URLRequest(url: WebUri.uri(_url)));
+      }
     } catch (error, stack) {
       logger.e(
         'Could not start browser login',
         error: error,
         stackTrace: stack,
       );
-      if (mounted && _isCurrent) {
-        _showError(AppLocalizations.of(context)!.browser_login_error);
-      }
+      if (controller == _controller) _setDocument(_DocumentState.failed);
     }
+  }
+
+  void _onLoadStop(InAppWebViewController _, WebUri? url) {
+    if (!mounted) return;
+    _history.refresh(navigationEvent: true);
+    // A main-frame HTTP error can also finish loading its error document.
+    if (_storeCleared && !_loadFailed && url?.host.isNotEmpty == true) {
+      _canReload = true;
+      _setDocument(_DocumentState.ready);
+    }
+  }
+
+  void _onLoadError(WebResourceRequest request, [WebResourceError? error]) {
+    if (!mounted || !_storeCleared || request.isForMainFrame != true) return;
+    _history.refresh(navigationEvent: true);
+    if (error?.type == WebResourceErrorType.CANCELLED) {
+      // Redirects and cancelled swipes aren't errors. If the initial request
+      // never gets a replacement, leave a way to refresh the blank page.
+      if (_document == _DocumentState.loading) {
+        _setDocument(_DocumentState.interrupted);
+      }
+      return;
+    }
+    _setDocument(_DocumentState.failed);
   }
 
   PreferredSizeWidget _appBar(AppLocalizations l10n) {
     final done = _ready && !_checking ? _onLoginComplete : null;
-    if (Platform.isIOS) {
+    if (_isIOS) {
       return ios.CupertinoNavigationBar(
         transitionBetweenRoutes: false,
         automaticallyImplyLeading: false,
@@ -252,41 +305,79 @@ class _WebViewLoginPageState extends State<WebViewLoginPage>
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
     final webView = InAppWebView(
-      initialUrlRequest: Platform.isIOS
-          ? null
-          : URLRequest(url: WebUri.uri(_url)),
-      initialSettings: Platform.isIOS
+      initialUrlRequest: _isIOS ? null : URLRequest(url: WebUri.uri(_url)),
+      initialSettings: _isIOS
           ? InAppWebViewSettings(allowsBackForwardNavigationGestures: true)
           : null,
       onWebViewCreated: _onWebViewCreated,
-      onLoadStop: Platform.isIOS ? (_, _) => _history.refresh() : null,
-      onUpdateVisitedHistory: Platform.isIOS
-          ? (_, _, _) => _history.refresh()
+      onLoadStart: _isIOS
+          ? (_, _) {
+              if (_storeCleared && _canRetry) {
+                _setDocument(_DocumentState.loading);
+              }
+            }
+          : null,
+      onLoadStop: _isIOS ? _onLoadStop : null,
+      onReceivedError: _isIOS
+          ? (_, request, error) => _onLoadError(request, error)
+          : null,
+      onReceivedHttpError: _isIOS
+          ? (_, request, _) => _onLoadError(request)
+          : null,
+      onUpdateVisitedHistory: _isIOS
+          ? (_, _, _) => _history.refresh(navigationEvent: true)
           : null,
     );
+    final content = _isIOS
+        ? SafeArea(
+            top: false,
+            child: Column(
+              children: [
+                Expanded(child: webView),
+                if (_canRetry)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Row(
+                      children: [
+                        if (_loadFailed)
+                          Expanded(child: Text(l10n.browser_login_error))
+                        else
+                          const Spacer(),
+                        ios.CupertinoButton(
+                          onPressed: () {
+                            if (_canRetry && !_checking && _isCurrent) {
+                              _loadDocument();
+                            }
+                          },
+                          child: Text(l10n.refresh),
+                        ),
+                      ],
+                    ),
+                  ),
+                _webToolbar(l10n),
+              ],
+            ),
+          )
+        : webView;
     return Scaffold(
       appBar: _appBar(l10n),
       body: Stack(
         fit: StackFit.expand,
         children: [
-          if (Platform.isIOS)
-            SafeArea(
-              top: false,
-              child: Column(
-                children: [
-                  Expanded(child: webView),
-                  _webToolbar(l10n),
-                ],
-              ),
-            )
-          else
-            webView,
+          ExcludeSemantics(
+            excluding: _checking,
+            child: ExcludeFocus(excluding: _checking, child: content),
+          ),
           // Keep the spinner inside the page so errors never pop a route.
           if (_checking)
-            const AbsorbPointer(
-              child: ColoredBox(
-                color: Colors.black26,
-                child: Center(child: CircularProgressIndicator.adaptive()),
+            Semantics(
+              liveRegion: true,
+              label: l10n.fetching_resources,
+              child: const AbsorbPointer(
+                child: ColoredBox(
+                  color: Colors.black26,
+                  child: Center(child: CircularProgressIndicator.adaptive()),
+                ),
               ),
             ),
         ],

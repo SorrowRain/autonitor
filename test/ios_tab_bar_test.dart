@@ -3,7 +3,8 @@ import 'package:autonitor/main.dart';
 import 'package:autonitor/providers/analysis_provider.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:autonitor/ui/components/ios_tab_bar.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoTabBar;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoTabBar, CupertinoIcons;
 import 'package:drift/native.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -169,6 +170,25 @@ void main() {
     await tester.pump();
     await tester.pump(_duration);
     expect(indicator, findsNothing);
+  }, variant: _ios);
+
+  testWidgets('the last settings row clears an active sync button', (
+    tester,
+  ) async {
+    final host = await _start(tester, sync: _Sync());
+    await host.select('settings');
+    await tester.pump(_duration);
+    await host.drag(-1300);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump(const Duration(seconds: 1));
+
+    final l10n = AppLocalizations.of(tester.element(find.byType(IosTabBar)))!;
+    expect(find.text(l10n.about).hitTestable(), findsOneWidget);
+    final arrow = find.byIcon(CupertinoIcons.chevron_forward).last;
+    expect(
+      tester.getBottomLeft(arrow).dy,
+      lessThan(tester.getTopLeft(indicator).dy),
+    );
   }, variant: _ios);
 
   testWidgets('Material navigation and rail do not add an iOS inset to sync', (

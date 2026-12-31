@@ -152,7 +152,11 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
           ]),
         ];
         final padding = EdgeInsets.only(
-          bottom: TabBarInsets.listBottom(context, standard: 24),
+          // Keep the last disclosure indicator clear of the floating sync action.
+          bottom: TabBarInsets.listBottom(
+            context,
+            standard: _iosSettings ? 56 : 24,
+          ),
         );
         return _iosSettings
             ? ui.SettingsList(sections: sections, contentPadding: padding)

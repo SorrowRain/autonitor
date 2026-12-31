@@ -899,7 +899,9 @@ WHERE f.status IS NOT NULL
       }
     }
 
-    if (viewing != null && fromRunId == null) {
+    // During replay, followUsers contains the viewed snapshot. Even if the
+    // caller retained an older selection, only the backup holds the latest data.
+    if (viewing != null) {
       final oldRows = await (select(
         followUsers,
       )..where((t) => t.ownerId.equals(ownerId))).get();

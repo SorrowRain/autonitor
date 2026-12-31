@@ -54,6 +54,23 @@ void main() {
       expect(restored.syncFetchMode, SyncFetchMode.fastest);
     });
 
+    test('mode selection and saved mode use the same transport rules', () {
+      for (final transport in ['dio', 'native', 'curl_cffi']) {
+        for (final mode in SyncFetchMode.values) {
+          final settings = AppSettings(
+            apiRequestMode: transport,
+            syncFetchMode: mode,
+          );
+          final allowed = transport != 'dio' || mode == SyncFetchMode.fast;
+          expect(settings.supportsSyncMode(mode), allowed);
+          expect(
+            settings.effectiveSyncFetchMode,
+            allowed ? mode : SyncFetchMode.fast,
+          );
+        }
+      }
+    });
+
     test('falls back to Fast when curl_cffi is unavailable', () {
       final settings = AppSettings(
         apiRequestMode: 'dio',

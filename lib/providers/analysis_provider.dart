@@ -525,7 +525,7 @@ class AnalysisService extends StateNotifier<AnalysisState>
       await dataProcessor.runFullProcess();
       if (runToken != _activeRunToken) return;
       await _ref.read(accountsProvider.notifier).loadAccounts();
-      _ref.invalidate(cacheProvider);
+      invalidateRelationshipViews(_ref);
 
       logCallback('Process finished successfully.');
 

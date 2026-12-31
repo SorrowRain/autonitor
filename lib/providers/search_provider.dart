@@ -87,12 +87,26 @@ class SearchParam {
   int get hashCode =>
       ownerId.hashCode ^
       query.hashCode ^
-      Object.hashAll(searchFields) ^
+      Object.hashAllUnordered(searchFields) ^
       isProtected.hashCode ^
       isVerified.hashCode ^
       isFollower.hashCode ^
       isFollowing.hashCode ^
-      Object.hashAll(statuses);
+      Object.hashAllUnordered(statuses);
+
+  // Search fields change where to look, not the number of active filters.
+  int get activeFilterCount =>
+      [isFollower, isFollowing, isProtected, isVerified]
+          .where((state) => state != FilterState.all)
+          .length +
+      (statuses.isNotEmpty && !_allStatuses ? 1 : 0);
+
+  bool get _allStatuses => statuses.length == AccountStatus.values.length;
+
+  SearchParam resetFilters() => SearchParam(ownerId: ownerId, query: query);
+
+  SearchParam normalizeFilters() =>
+      _allStatuses ? copyWith(statuses: const {}) : this;
 
   SearchParam copyWith({
     String? ownerId,
@@ -119,46 +133,42 @@ class SearchParam {
 
 const int _kSearchResultsPageSize = 20; // Increased slightly
 
+// Riverpod reuses the notifier across refreshes. Each build owns its own
+// accumulator and request lock, including while the previous page is in flight.
+class _SearchPages {
+  final users = <TwitterUser>[];
+  bool hasMore = false;
+  bool fetching = false;
+}
+
 class SearchResultsNotifier
     extends AutoDisposeFamilyAsyncNotifier<List<TwitterUser>, SearchParam> {
-  final List<TwitterUser> _users = [];
-  bool _hasMore = true;
-  bool _isFetching = false;
-  late SearchParam _param;
+  _SearchPages? _pages;
 
   @override
-  Future<List<TwitterUser>> build(SearchParam arg) async {
-    _param = arg;
-    _users.clear();
-    _hasMore = true;
-    _isFetching = false;
-
-    return _fetchPage(0);
+  Future<List<TwitterUser>> build(SearchParam arg) {
+    final pages = _SearchPages();
+    _pages = pages;
+    ref.onDispose(() => _pages = null);
+    return _fetchPage(pages);
   }
 
-  Future<List<TwitterUser>> _fetchPage(int offset) async {
+  Future<List<TwitterUser>> _fetchPage(_SearchPages pages) async {
     final repository = ref.read(searchRepositoryProvider);
     try {
       final newUsers = await repository.searchUsersInContext(
-        _param.ownerId,
-        _param.query.isEmpty
-            ? SearchParam(ownerId: _param.ownerId, query: '')
-            : _param,
+        arg.ownerId,
+        arg.query.isEmpty ? SearchParam(ownerId: arg.ownerId, query: '') : arg,
         limit: _kSearchResultsPageSize,
-        offset: offset,
+        offset: pages.users.length,
       );
 
-      if (newUsers.length < _kSearchResultsPageSize) {
-        _hasMore = false;
-      }
-
-      if (offset == 0) {
-        _users.clear();
-      }
-      _users.addAll(newUsers);
-
-      return List<TwitterUser>.from(_users);
+      if (_pages != pages) return newUsers;
+      pages.hasMore = newUsers.length >= _kSearchResultsPageSize;
+      pages.users.addAll(newUsers);
+      return List<TwitterUser>.from(pages.users);
     } catch (e, s) {
+      if (_pages != pages) rethrow;
       logger.e(
         "SearchResultsNotifier: Error fetching page",
         error: e,
@@ -169,21 +179,22 @@ class SearchResultsNotifier
   }
 
   Future<void> fetchMore() async {
-    if (_isFetching || !_hasMore) return;
-    _isFetching = true;
-
+    final pages = _pages;
+    if (pages == null || !pages.hasMore || pages.fetching || state.isLoading) {
+      return;
+    }
+    pages.fetching = true;
     try {
-      final offset = _users.length;
-      await _fetchPage(offset);
-      state = AsyncData(List<TwitterUser>.from(_users));
+      final users = await _fetchPage(pages);
+      if (_pages == pages) state = AsyncData(users);
     } catch (e, s) {
-      state = AsyncValue.error(e, s);
+      if (_pages == pages) state = AsyncValue.error(e, s);
     } finally {
-      _isFetching = false;
+      pages.fetching = false;
     }
   }
 
-  bool hasMore() => _hasMore;
+  bool hasMore() => _pages?.hasMore ?? false;
 }
 
 final searchResultsProvider = AsyncNotifierProvider.family

@@ -1,9 +1,7 @@
-import 'dart:convert';
-
 import 'package:autonitor/ui/components/app_navigation.dart';
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/main.dart' show databaseProvider;
-import 'package:autonitor/models/twitter_user.dart';
+import 'package:autonitor/utils/follow_user_mapper.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
@@ -147,35 +145,9 @@ class _UserTile extends StatelessWidget {
     required this.mediaDir,
   });
 
-  TwitterUser _toTwitterUser() {
-    if (row.latestRawJson != null && row.latestRawJson!.isNotEmpty) {
-      try {
-        final map = jsonDecode(row.latestRawJson!) as Map<String, dynamic>;
-        return TwitterUser.fromJson(map).copyWith(
-          avatarLocalPath: row.avatarLocalPath,
-          bannerLocalPath: row.bannerLocalPath,
-          isFollower: row.isFollower,
-          isFollowing: row.isFollowing,
-        );
-      } catch (_) {}
-    }
-    return TwitterUser(
-      restId: row.userId,
-      name: row.name,
-      screenName: row.screenName,
-      avatarUrl: row.avatarUrl,
-      avatarLocalPath: row.avatarLocalPath,
-      bannerUrl: row.bannerUrl,
-      bannerLocalPath: row.bannerLocalPath,
-      bio: row.bio,
-      isFollower: row.isFollower,
-      isFollowing: row.isFollowing,
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
-    final user = _toTwitterUser();
+    final user = row.toTwitterUser();
     return ListTile(
       leading: UserAvatar(
         avatarUrl: user.avatarUrl,

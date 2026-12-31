@@ -215,12 +215,9 @@ class AppSettings {
   bool get usesBrowserFingerprint =>
       apiRequestMode == 'curl_cffi' || apiRequestMode == 'native';
 
-  /// Expert and Fastest need a browser-fingerprint transport (native or curl_cffi).  A remembered plan
-  /// becomes Fast as soon as the current HTTP setting can no longer run it.
-  SyncFetchMode get effectiveSyncFetchMode {
-    if (syncFetchMode != SyncFetchMode.fast && !usesBrowserFingerprint) {
-      return SyncFetchMode.fast;
-    }
-    return syncFetchMode;
-  }
+  bool supportsSyncMode(SyncFetchMode mode) =>
+      mode == SyncFetchMode.fast || usesBrowserFingerprint;
+
+  SyncFetchMode get effectiveSyncFetchMode =>
+      supportsSyncMode(syncFetchMode) ? syncFetchMode : SyncFetchMode.fast;
 }

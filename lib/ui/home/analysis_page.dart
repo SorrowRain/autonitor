@@ -4,7 +4,6 @@ import 'package:autonitor/providers/analysis_provider.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:autonitor/providers/auth_provider.dart';
-import 'package:autonitor/providers/report_providers.dart';
 import 'package:autonitor/models/sync_progress.dart';
 import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/theme/app_theme.dart';
@@ -49,12 +48,7 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
     if (account != null) {
       ref
           .read(analysisServiceProvider.notifier)
-          .runAnalysis(account, mode)
-          .then((_) {
-            if (mounted) {
-              ref.invalidate(cacheProvider);
-            }
-          });
+          .runAnalysis(account, mode);
     }
   }
 

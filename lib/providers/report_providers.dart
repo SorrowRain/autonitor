@@ -8,7 +8,17 @@ import '../main.dart';
 import '../repositories/analysis_report_repository.dart';
 import '../services/database.dart';
 import 'auth_provider.dart';
+import 'search_provider.dart';
 import 'package:autonitor/services/log_service.dart';
+
+/// A committed sync or a history switch changes the dataset underneath
+/// every retained tab, including already loaded pages of search results.
+void invalidateRelationshipViews(Ref ref) {
+  ref.invalidate(cacheProvider);
+  ref.invalidate(homeCompareResultProvider);
+  ref.invalidate(searchResultsProvider);
+  ref.invalidate(userListProvider);
+}
 
 @immutable
 class HomeCompareMode {

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 import '../services/database.dart';
 import '../models/twitter_user.dart';
+import '../utils/follow_user_mapper.dart';
 import '../providers/search_provider.dart'; // Import for SearchParam & Enums
 
 class SearchRepository {
@@ -36,7 +37,7 @@ class SearchRepository {
           ))
         .getSingleOrNull();
 
-    if (match != null) return _toTwitterUser(match);
+    if (match != null) return match.toTwitterUser();
 
     // 当前用户名没命中：按曾用名找回改名后的原账号。
     final former = await (_database.select(_database.screenNameHistory)
@@ -55,7 +56,7 @@ class SearchRepository {
                 t.ownerId.equals(ownerId) & t.userId.equals(former.userId),
           ))
         .getSingleOrNull();
-    return renamed == null ? null : _toTwitterUser(renamed);
+    return renamed?.toTwitterUser();
   }
 
   /// 该用户曾经用过的用户名（新到旧，去重）。
@@ -233,36 +234,10 @@ class SearchRepository {
 
     final List<TwitterUser> users = [];
     for (final match in results) {
-      users.add(_toTwitterUser(match));
+      users.add(match.toTwitterUser());
     }
 
     return users;
-  }
-
-  TwitterUser _toTwitterUser(FollowUser match) {
-    if (match.latestRawJson != null) {
-      try {
-        return TwitterUser.fromJson(jsonDecode(match.latestRawJson!)).copyWith(
-          avatarLocalPath: match.avatarLocalPath,
-          bannerLocalPath: match.bannerLocalPath,
-        );
-      } catch (_) {
-        // Fall back to the columns retained for entries with malformed snapshots.
-      }
-    }
-
-    return TwitterUser(
-      restId: match.userId,
-      screenName: match.screenName,
-      name: match.name,
-      avatarUrl: match.avatarUrl,
-      avatarLocalPath: match.avatarLocalPath,
-      bannerLocalPath: match.bannerLocalPath,
-      bio: match.bio,
-      isFollower: match.isFollower,
-      isFollowing: match.isFollowing,
-      isVerified: false,
-    );
   }
 
   TwitterUser _toTwitterUserFromAccount(LoggedAccount account) {

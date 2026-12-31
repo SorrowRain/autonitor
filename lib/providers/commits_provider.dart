@@ -3,6 +3,8 @@ import 'package:autonitor/main.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'report_providers.dart';
+
 /// 使用 FamilyStreamNotifier 处理带参数 (activeAccountId) 的流
 class SyncLogsNotifier
     extends FamilyStreamNotifier<List<SyncLogsEntry>, String> {
@@ -16,26 +18,49 @@ class SyncLogsNotifier
   /// 封装回滚业务逻辑，UI 不再直接接触 DB 接口
   Future<void> rollback(String runId) async {
     final db = ref.read(databaseProvider);
-    await db.rollbackToRun(
-      ownerId: arg,
-      targetRunId: runId,
-    );
-    ref.invalidate(viewingRunProvider(arg));
+    await db.rollbackToRun(ownerId: arg, targetRunId: runId);
+    _viewChanged();
   }
 
   /// 非破坏性切换：只改查看基准，数据都保留。
   Future<void> switchTo(String runId) async {
-    await ref.read(databaseProvider).switchToRun(ownerId: arg, targetRunId: runId);
-    ref.invalidate(viewingRunProvider(arg));
+    await ref
+        .read(databaseProvider)
+        .switchToRun(ownerId: arg, targetRunId: runId);
+    _viewChanged();
   }
 
   Future<void> switchBack() async {
     await ref.read(databaseProvider).switchBackToLatest(arg);
-    ref.invalidate(viewingRunProvider(arg));
+    _viewChanged();
   }
 
-  Future<int> deleteLogs(List<String> runIds) =>
-      ref.read(databaseProvider).deleteSyncLogs(ownerId: arg, runIds: runIds);
+  void _viewChanged() {
+    ref.invalidate(viewingRunProvider(arg));
+    _clearTarget();
+    invalidateRelationshipViews(ref);
+  }
+
+  // When replaying history, the viewed snapshot is the comparison source.
+  void _clearTarget() {
+    final mode = ref.read(homeCompareModeProvider.notifier);
+    if (mode.state.targetRunId != null) {
+      mode.state = const HomeCompareMode.lastSnapshot();
+    }
+  }
+
+  Future<int> deleteLogs(List<String> runIds) async {
+    final deleted = await ref
+        .read(databaseProvider)
+        .deleteSyncLogs(ownerId: arg, runIds: runIds);
+    if (deleted > 0) {
+      if (runIds.contains(ref.read(homeCompareModeProvider).targetRunId)) {
+        _clearTarget();
+      }
+      ref.invalidate(homeCompareResultProvider);
+    }
+    return deleted;
+  }
 }
 
 /// 全局 Provider 定义

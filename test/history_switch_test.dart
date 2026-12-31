@@ -1,6 +1,13 @@
 import 'dart:convert';
 
+import 'package:autonitor/main.dart' show databaseProvider;
+import 'package:autonitor/models/account.dart';
+import 'package:autonitor/providers/auth_provider.dart';
+import 'package:autonitor/providers/commits_provider.dart';
+import 'package:autonitor/providers/report_providers.dart';
+import 'package:autonitor/providers/search_provider.dart';
 import 'package:autonitor/services/database.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderContainer;
 import 'package:drift/drift.dart' hide isNull, isNotNull;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -89,6 +96,32 @@ void main() {
     expect(left, {'R2', 'R3'});
   });
 
+  test('switching snapshots refreshes a retained search and clears its stale comparison', () async {
+    final container = ProviderContainer(
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        activeAccountProvider.overrideWith((_) => Account(id: owner, cookie: '')),
+      ],
+    );
+    addTearDown(container.dispose);
+    const search = SearchParam(ownerId: owner, query: 'a');
+    final results = searchResultsProvider(search);
+    container.listen(results, (_, _) {});
+    final mode = container.read(homeCompareModeProvider.notifier);
+    mode.state = const HomeCompareMode.snapshot('R1');
+    final history = container.read(syncLogsProvider(owner).notifier);
+    Future<String?> result() async => (await container.read(results.future)).single.name;
+    expect(await result(), 'a3');
+    await history.switchTo('R2');
+    expect(mode.state.targetRunId, isNull);
+    expect(mode.state.isCompareMode, isTrue);
+    expect(await result(), 'a2');
+    await history.switchBack();
+    expect(await result(), 'a3');
+    await history.rollback('R2');
+    expect(await result(), 'a2');
+  });
+
   test('compareHistoryWithLatest works in both snapshot and latest modes', () async {
     await db.switchToRun(ownerId: owner, targetRunId: 'R2');
     final snapDiff = await db.compareHistoryWithLatest(owner);
@@ -98,6 +131,11 @@ void main() {
     expect(snapDiff.isViewingSnapshot, isTrue);
     expect(snapDiff.gainedFollowers.map((u) => u.userId), contains('B'));
     expect(snapDiff.profileChanged.map((u) => u.userId), contains('A'));
+
+    final stale = await db.compareHistoryWithLatest(owner, fromRunId: 'R1');
+    expect(stale!.fromRunId, 'R2');
+    expect(stale.isViewingSnapshot, isTrue);
+    expect(stale.gainedFollowers.map((u) => u.userId), contains('B'));
 
     await db.switchBackToLatest(owner);
     final latestDiff = await db.compareHistoryWithLatest(owner);

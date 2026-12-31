@@ -25,6 +25,7 @@ import flutter_foreground_task
 
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
+    NativeTabBarFactory.register(with: engineBridge.applicationRegistrar)
     let messenger = engineBridge.applicationRegistrar.messenger()
     fileExportHandler.attach(to: messenger)
     SyncSessionHandler.shared.attach(to: messenger)

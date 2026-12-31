@@ -13,6 +13,7 @@ import 'package:autonitor/providers/report_providers.dart';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
+import 'package:autonitor/ui/components/tab_bar_insets.dart';
 import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/providers/settings_provider.dart';
 import '../../l10n/app_localizations.dart';

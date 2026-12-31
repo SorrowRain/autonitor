@@ -8,6 +8,7 @@ import '../l10n/app_localizations.dart';
 import '../providers/auth_provider.dart';
 import '../providers/media_provider.dart';
 import 'components/user_avatar.dart';
+import 'components/tab_bar_insets.dart';
 import 'subpages/user/profile/user_detail_page.dart';
 import 'subpages/user/user_list_page.dart';
 
@@ -182,10 +183,11 @@ class SearchPageState extends ConsumerState<SearchPage>
       if (_currentParam!.statuses.isNotEmpty) activeFilterCount++;
     }
 
+    final visible = Visibility.of(context);
     return PopScope(
-      canPop: _searchController.text.isEmpty,
+      canPop: !visible || _searchController.text.isEmpty,
       onPopInvokedWithResult: (didPop, result) {
-        if (!didPop) {
+        if (visible && !didPop) {
           _searchController.clear();
         }
       },
@@ -193,6 +195,7 @@ class SearchPageState extends ConsumerState<SearchPage>
         onTap: () => FocusScope.of(context).unfocus(),
         child: Scaffold(
           body: SafeArea(
+            bottom: !TabBarInsets.overlaysBody(context),
             child: Column(
               children: [
                 Padding(
@@ -354,7 +357,9 @@ class SearchPageState extends ConsumerState<SearchPage>
     }
 
     return ListView(
-      padding: const EdgeInsets.only(bottom: 110),
+      padding: EdgeInsets.only(
+        bottom: TabBarInsets.listBottom(context, standard: 110, clearance: 16),
+      ),
       children: [
         wrapCentered(
           Padding(
@@ -549,7 +554,13 @@ class SearchPageState extends ConsumerState<SearchPage>
         return ListView.builder(
           scrollCacheExtent: ScrollCacheExtent.pixels(8000.0), controller: _scrollController,
           itemCount: itemCount,
-          padding: const EdgeInsets.only(bottom: 110),
+          padding: EdgeInsets.only(
+            bottom: TabBarInsets.listBottom(
+              context,
+              standard: 110,
+              clearance: 16,
+            ),
+          ),
           itemBuilder: (context, index) {
             if (index == users.length) {
               return const Center(

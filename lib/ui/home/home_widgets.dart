@@ -310,7 +310,12 @@ extension _HomePageWidgets on _HomePageState {
   Widget _buildNoDataState(BuildContext context, VoidCallback onNavigate) {
     final l10n = AppLocalizations.of(context)!;
     return ListView(
-      padding: const EdgeInsets.all(16.0),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        16,
+        16,
+        TabBarInsets.listBottom(context, standard: 16, clearance: 88),
+      ),
       children: [
         _buildUserProfileCard(context, null),
         const SizedBox(height: 60),
@@ -424,7 +429,12 @@ extension _HomePageWidgets on _HomePageState {
     }
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 88.0),
+      padding: EdgeInsets.fromLTRB(
+        16,
+        12,
+        16,
+        TabBarInsets.listBottom(context, standard: 88),
+      ),
       children: <Widget>[
         _buildUserProfileCard(context, cache),
         const SizedBox(height: 12),

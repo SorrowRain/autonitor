@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/accounts/webview_login_page.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
+import 'package:autonitor/ui/components/tab_bar_insets.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -370,7 +371,16 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 }
 
                 return GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 100),
+                  padding: EdgeInsets.fromLTRB(
+                    16,
+                    16,
+                    16,
+                    TabBarInsets.listBottom(
+                      context,
+                      standard: 100,
+                      clearance: 88,
+                    ),
+                  ),
                   gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                     crossAxisCount: crossAxisCount,
                     mainAxisExtent: 160,

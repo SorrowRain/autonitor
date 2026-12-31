@@ -123,7 +123,7 @@ class _SettingsDropdownTileState<T> extends State<_SettingsDropdownTile<T>>
           child: DropdownButtonHideUnderline(
             child: DropdownButton<T>(
               key: _dropdownKey,
-              isExpanded: false,
+              isExpanded: TabBarInsets.overlaysBody(context),
               isDense: true,
               value: widget.currentValue,
               focusColor: Colors.transparent,

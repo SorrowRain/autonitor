@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:settings_ui/settings_ui.dart' as ui;
 
 import '../app_navigation.dart';
+import '../app_group.dart';
 
 part 'preference_icon.dart';
 part 'preference_fields.dart';
@@ -17,17 +18,12 @@ Widget list(List<Section> sections, {required double bottom}) {
   if (!AppUi.isIOS) return ListView(padding: padding, children: sections);
   return Builder(
     builder: (context) {
-      final type = ios.CupertinoTheme.of(context).textTheme;
       final theme = ui.SettingsThemeData(
-        titleTextStyle: type.navTitleTextStyle.merge(AppType.section),
-        tileTextStyle: type.textStyle.merge(AppType.body),
+        titleTextStyle: GroupStyle.heading(context),
+        tileTextStyle: GroupStyle.body(context),
         tileDescriptionTextStyle: AppType.footnote,
-        leadingIconsColor: ios.CupertinoColors.tertiaryLabel.resolveFrom(
-          context,
-        ),
-        dividerColor: ios.CupertinoColors.separator
-            .resolveFrom(context)
-            .withValues(alpha: 0.15),
+        leadingIconsColor: GroupStyle.disclosure(context),
+        dividerColor: GroupStyle.separator(context),
       );
       return DividerTheme(
         data: DividerTheme.of(
@@ -70,7 +66,7 @@ Section section(BuildContext context, String title, List<Widget> rows) {
 // The grouped row is taller than the minimum touch target. Keep its
 // padding inside the hit area and let long labels and Dynamic Type grow.
 Widget _rowContent(Widget child) => Container(
-  constraints: const BoxConstraints(minHeight: AppMetrics.preferenceRowHeight),
+  constraints: const BoxConstraints(minHeight: AppMetrics.groupRowHeight),
   alignment: AlignmentDirectional.centerStart,
   padding: const EdgeInsets.symmetric(vertical: AppMetrics.rowGap),
   child: child,
@@ -82,7 +78,7 @@ Widget _choiceContent(BuildContext context, String title, String value) {
     Text(
       value,
       style: AppType.preferenceValue.copyWith(
-        color: ios.CupertinoColors.secondaryLabel.resolveFrom(context),
+        color: GroupStyle.secondary(context),
       ),
     ),
   ];
@@ -117,12 +113,7 @@ ui.SettingsTile _disclosure(
   titlePadding: EdgeInsets.zero,
   title: _rowContent(content),
   trailingPadding: AppMetrics.preferenceChevronPadding,
-  trailing: Icon(
-    Directionality.of(context) == TextDirection.rtl
-        ? ios.CupertinoIcons.chevron_back
-        : ios.CupertinoIcons.chevron_forward,
-    size: AppMetrics.preferenceGlyph,
-  ),
+  trailing: GroupStyle.chevron(context),
   descriptionPadding: AppMetrics.preferenceFooterPadding,
   description: description == null ? null : Text(description),
   onPressed: onPressed,
@@ -301,9 +292,7 @@ Widget sectionHeader(BuildContext context, String title) {
       ),
       child: Text(
         title,
-        style: AppType.section.copyWith(
-          color: ios.CupertinoColors.secondaryLabel.resolveFrom(context),
-        ),
+        style: AppType.section.copyWith(color: GroupStyle.secondary(context)),
       ),
     );
   }

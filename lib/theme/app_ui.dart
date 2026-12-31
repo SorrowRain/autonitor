@@ -64,7 +64,9 @@ abstract final class AppMetrics {
   static const cardRadius = 16.0;
   // Grouped settings on iPhone. The tile already insets its leading
   // widget by 16 points. Align the icon at 34 and the label at 76.
-  static const preferenceRowHeight = 53.0;
+  static const groupRowHeight = 53.0;
+  static const groupRadius = 26.0;
+  static const emptyIcon = 52.0;
   static const preferenceMargin = EdgeInsetsDirectional.symmetric(
     horizontal: inset,
     vertical: 14,
@@ -77,6 +79,8 @@ abstract final class AppMetrics {
     start: 2,
     end: 14,
   );
+  static double get groupLabelInset =>
+      inset + preferenceIconPadding.horizontal + iconBox;
   static const preferenceChevronPadding = EdgeInsetsDirectional.only(start: 6);
   static const preferenceFooterPadding = EdgeInsetsDirectional.symmetric(
     horizontal: sectionInset,
@@ -89,6 +93,10 @@ abstract final class AppMetrics {
   static const iconSize = 20.0;
   static const toolbarIcon = 21.0;
   static const actionClearance = 56.0;
+  // Material stacks the sync indicator above the primary floating button.
+  static const stackedActionBottom = inset + actionClearance + rowGap;
+  static const stackedActionClearance =
+      stackedActionBottom + actionClearance + inset;
 
   static bool stackValue(BuildContext context) =>
       MediaQuery.sizeOf(context).width < 370 ||

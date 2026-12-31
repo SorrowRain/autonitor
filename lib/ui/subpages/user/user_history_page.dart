@@ -12,7 +12,7 @@ import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
 import 'package:intl/intl.dart';
 import '../../../models/twitter_user.dart';
 import '../../../l10n/app_localizations.dart';
-import 'user_list_page.dart';
+import 'package:autonitor/ui/components/user_list_tile.dart';
 
 class UserHistoryPage extends ConsumerStatefulWidget {
   final TwitterUser user;
@@ -124,7 +124,6 @@ class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
                               ),
                               snapshot: snapshot,
                               mediaDir: mediaDirAsync.value,
-                              l10n: l10n,
                               ownerId: widget.ownerId,
                               uniqueHeroTag:
                                   'avatar_${snapshot.user.restId}_${snapshot.entry.id}',
@@ -161,7 +160,6 @@ class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
 class _HistoryItem extends StatelessWidget {
   final HistorySnapshot snapshot;
   final String? mediaDir;
-  final AppLocalizations l10n;
   final String ownerId;
   final String uniqueHeroTag;
   final bool isExpanded;
@@ -171,7 +169,6 @@ class _HistoryItem extends StatelessWidget {
     super.key,
     required this.snapshot,
     required this.mediaDir,
-    required this.l10n,
     required this.ownerId,
     required this.uniqueHeroTag,
     required this.isExpanded,
@@ -263,8 +260,6 @@ class _HistoryItem extends StatelessWidget {
               UserListTile(
                 user: snapshot.user,
                 mediaDir: mediaDir,
-                followingLabel: l10n.following,
-                isFollower: snapshot.user.isFollower,
                 customHeroTag: uniqueHeroTag,
                 onTap: _navigateToDetail(context),
               ),

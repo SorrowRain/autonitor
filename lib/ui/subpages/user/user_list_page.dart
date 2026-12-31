@@ -1,363 +1,20 @@
 import 'dart:convert';
 import 'package:autonitor/models/twitter_user.dart';
-import 'package:autonitor/theme/app_ui.dart';
-import 'package:autonitor/ui/components/user_avatar.dart';
+import 'package:autonitor/ui/components/user_list_tile.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
 import 'package:autonitor/repositories/analysis_report_repository.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
-import 'package:flutter_svg/flutter_svg.dart';
 import '../../../l10n/app_localizations.dart';
 import '../../../providers/report_providers.dart';
 import 'package:autonitor/providers/media_provider.dart';
 
-class UserListTile extends StatelessWidget {
-  final TwitterUser user;
-  final String? mediaDir;
-  final VoidCallback? onTap;
-  final String followingLabel;
-  final bool isFollower;
-  final String? customHeroTag;
-  final String? highlightQuery;
-  final String? avatarLocalPathOverride;
-
-  const UserListTile({
-    super.key,
-    required this.user,
-    required this.mediaDir,
-    required this.onTap,
-    required this.followingLabel,
-    required this.isFollower,
-    this.customHeroTag,
-    this.highlightQuery,
-    this.avatarLocalPathOverride,
-  });
-
-  List<TextSpan> _buildHighlightedSpans(
-    BuildContext context,
-    String text,
-    String? query,
-    TextStyle? baseStyle,
-  ) {
-    if (query == null || query.trim().isEmpty) {
-      return [TextSpan(text: text, style: baseStyle)];
-    }
-
-    final String lowerText = text.toLowerCase();
-    final String lowerQuery = query.toLowerCase();
-    final List<TextSpan> spans = [];
-    int start = 0;
-    int indexOfHighlight = lowerText.indexOf(lowerQuery);
-
-    while (indexOfHighlight != -1) {
-      if (indexOfHighlight > start) {
-        spans.add(
-          TextSpan(
-            text: text.substring(start, indexOfHighlight),
-            style: baseStyle,
-          ),
-        );
-      }
-      spans.add(
-        TextSpan(
-          text: text.substring(
-            indexOfHighlight,
-            indexOfHighlight + query.length,
-          ),
-          style: baseStyle?.copyWith(
-            color: Theme.of(context).colorScheme.primary,
-            fontWeight: FontWeight.bold,
-          ),
-        ),
-      );
-      start = indexOfHighlight + query.length;
-      indexOfHighlight = lowerText.indexOf(lowerQuery, start);
-    }
-
-    if (start < text.length) {
-      spans.add(TextSpan(text: text.substring(start), style: baseStyle));
-    }
-    return spans;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-
-    final effectiveAvatarPath = avatarLocalPathOverride ?? user.avatarLocalPath;
-
-    final avatarWidget = UserAvatar(
-      avatarUrl: user.avatarUrl,
-      avatarLocalPath: effectiveAvatarPath,
-      mediaDir: mediaDir,
-      radius: 24,
-      heroTag: customHeroTag ?? 'avatar_${user.restId}',
-      isHighQuality: true,
-    );
-
-    final listTile = ListTile(
-      titleAlignment: ListTileTitleAlignment.top,
-      onTap: user.isFollower ? null : onTap,
-      leading: avatarWidget,
-      title: _buildTitleRow(context, user),
-      subtitle: _buildSubtitle(context, user, l10n),
-    );
-
-    final content = isFollower
-        ? InkWell(
-            onTap: onTap,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(top: 14),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: 70,
-                        child: Align(
-                          alignment: Alignment.centerRight,
-                          child: Icon(
-                            Icons.person,
-                            size: 16,
-                            color: Theme.of(context).hintColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Text(
-                        l10n.follows_you,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).hintColor,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                IgnorePointer(child: listTile),
-              ],
-            ),
-          )
-        : listTile;
-
-    return RepaintBoundary(child: content);
-  }
-
-  Widget _buildTitleRow(BuildContext context, TwitterUser user) {
-    final theme = Theme.of(context);
-
-    return Stack(
-      clipBehavior: Clip.none,
-      children: [
-        // 名字 + @screenName
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Flexible(
-                  child: Text.rich(
-                    TextSpan(
-                      children: _buildHighlightedSpans(
-                        context,
-                        user.name ?? 'Unknown Name',
-                        highlightQuery,
-                        AppType.compactTitle.copyWith(
-                          color: theme.colorScheme.onSurface,
-                        ),
-                      ),
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-                if (user.isVerified)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: SvgPicture.asset(
-                      'assets/icon/verified.svg',
-                      width: 18,
-                      height: 18,
-                      colorFilter: const ColorFilter.mode(
-                        Color(0xFF1DA1F2),
-                        BlendMode.srcIn,
-                      ),
-                    ),
-                  ),
-                if (user.isProtected)
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: SvgPicture.asset(
-                      'assets/icon/protected.svg',
-                      width: 18,
-                      height: 18,
-                      colorFilter: ColorFilter.mode(
-                        theme.colorScheme.onSurface,
-                        BlendMode.srcIn,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text.rich(
-              TextSpan(
-                children: _buildHighlightedSpans(
-                  context,
-                  "@${user.screenName}",
-                  highlightQuery,
-                  theme.textTheme.bodyMedium?.copyWith(color: theme.hintColor),
-                ),
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ],
-        ),
-
-        // 浮动的 followingLabel
-        if (user.isFollowing)
-          Positioned(
-            top: 0,
-            right: 0,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-              decoration: BoxDecoration(
-                color: theme.canvasColor,
-                border: Border.all(color: theme.dividerColor, width: 1.5),
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Text(
-                followingLabel,
-                style: AppType.footnote.copyWith(fontWeight: FontWeight.bold),
-              ),
-            ),
-          ),
-      ],
-    );
-  }
-
-  Widget _buildSubtitle(
-    BuildContext context,
-    TwitterUser user,
-    AppLocalizations l10n,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(top: 4),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Wrap(
-            spacing: 8,
-            runSpacing: 4,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              if (user.automatedScreenName != null)
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/icon/bot.svg',
-                      width: 16,
-                      height: 16,
-                      colorFilter: ColorFilter.mode(
-                        Theme.of(context).hintColor,
-                        BlendMode.srcIn,
-                      ),
-                      placeholderBuilder: (_) =>
-                          const SizedBox(width: 16, height: 16),
-                    ),
-                    const SizedBox(width: 4),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.of(context).size.width * 0.6,
-                      ),
-                      child: Text(
-                        l10n.automated,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).hintColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              if (user.parodyCommentaryFanLabel != null &&
-                  user.parodyCommentaryFanLabel != "None")
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SvgPicture.asset(
-                      'assets/icon/mask.svg',
-                      width: 16,
-                      height: 16,
-                      placeholderBuilder: (_) =>
-                          const SizedBox(width: 16, height: 16),
-                    ),
-                    const SizedBox(width: 4),
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: MediaQuery.of(context).size.width * 0.6,
-                      ),
-                      child: Text(
-                        user.parodyCommentaryFanLabel!,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        softWrap: false,
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context).hintColor,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-            ],
-          ),
-
-          if (user.bio?.isNotEmpty == true && user.bio != null)
-            _buildBio(context, user.bio!),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildBio(BuildContext context, String bio) {
-    bio = bio.replaceAll(RegExp(r'\s+'), ' ').trim();
-
-    final bool isMatch =
-        highlightQuery != null &&
-        highlightQuery!.trim().isNotEmpty &&
-        bio.toLowerCase().contains(highlightQuery!.toLowerCase());
-
-    if (isMatch) {
-      return Text.rich(
-        TextSpan(
-          children: _buildHighlightedSpans(
-            context,
-            bio,
-            highlightQuery,
-            Theme.of(context).textTheme.bodyMedium,
-          ),
-        ),
-      );
-    }
-
-    return Text(
-      bio,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: Theme.of(context).textTheme.bodyMedium,
-    );
-  }
-}
-
 class UserListPage extends ConsumerStatefulWidget {
   final String ownerId;
   final String categoryKey;
+  final String title;
   final List<TwitterUser>? overrideUsers;
   final String? subtitle;
 
@@ -365,6 +22,7 @@ class UserListPage extends ConsumerStatefulWidget {
     super.key,
     required this.ownerId,
     required this.categoryKey,
+    required this.title,
     this.overrideUsers,
     this.subtitle,
   });
@@ -425,47 +83,6 @@ class _UserListPageState extends ConsumerState<UserListPage> {
     }
   }
 
-  String getLocalizedTitle(AppLocalizations l10n) {
-    switch (widget.categoryKey) {
-      case 'followers':
-        return l10n.followers;
-      case 'following':
-        return l10n.following;
-      case 'normal_unfollowed':
-        return l10n.normal_unfollowed;
-      case 'mutual_unfollowed':
-        return l10n.mutual_unfollowed;
-      case 'oneway_unfollowed':
-        return l10n.oneway_unfollowed;
-      case 'locked':
-        return l10n.protected_locked;
-      case 'unlocked':
-        return l10n.protected_unlocked;
-      case 'self_unfollowed':
-        return l10n.self_unfollowed;
-      case 'temporarily_restricted':
-        return l10n.temporarily_restricted;
-      case 'suspended':
-        return l10n.suspended;
-      case 'deactivated':
-        return l10n.deactivated;
-      case 'be_followed_back':
-        return l10n.be_followed_back;
-      case 'followed_back':
-        return l10n.followed_back;
-      case 'new_followers_following':
-        return l10n.new_followers_following;
-      case 'recovered':
-        return l10n.recovered;
-      case 'profile_update':
-        return l10n.profile_updates;
-      case 'other_reasons':
-        return l10n.other_reasons;
-      default:
-        return widget.categoryKey;
-    }
-  }
-
   Widget _buildSuspendedBanner(BuildContext context) {
     if (widget.categoryKey == 'suspended') {
       return Center(
@@ -499,7 +116,7 @@ class _UserListPageState extends ConsumerState<UserListPage> {
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(getLocalizedTitle(l10n)),
+            Text(widget.title),
             if (widget.subtitle != null && widget.subtitle!.isNotEmpty)
               Text(
                 widget.subtitle!,
@@ -627,7 +244,6 @@ class _UserListPageState extends ConsumerState<UserListPage> {
                                             context,
                                             user,
                                             mediaDir,
-                                            l10n,
                                           ),
                                         ),
                                       );
@@ -643,7 +259,6 @@ class _UserListPageState extends ConsumerState<UserListPage> {
                                           context,
                                           pagedState.users[index],
                                           mediaDir,
-                                          l10n,
                                         ),
                                       ),
                                     );
@@ -672,19 +287,12 @@ class _UserListPageState extends ConsumerState<UserListPage> {
     BuildContext context,
     TwitterUser user,
     String? mediaDir,
-    AppLocalizations l10n,
   ) {
-    if (widget.categoryKey == 'profile_update') {
+    // Comparison rows have a profile but no field-level diff. Render those
+    // as ordinary people, not as empty profile-change cards.
+    if (widget.categoryKey == 'profile_update' && user is ProfileSnapshotUser) {
       try {
-        String jsonContent;
-        if (user is ProfileSnapshotUser) {
-          jsonContent = user.jsonSnapshot;
-        } else {
-          jsonContent = jsonEncode(user.toJson());
-        }
-
-        // 清洗 JSON 字符串，防止 UTF-16 错误
-        jsonContent = _sanitizeJson(jsonContent);
+        final jsonContent = _sanitizeJson(user.jsonSnapshot);
 
         final data = jsonDecode(jsonContent);
 
@@ -741,8 +349,6 @@ class _UserListPageState extends ConsumerState<UserListPage> {
       user: user,
       mediaDir: mediaDir,
       onTap: onTapAction,
-      followingLabel: l10n.following,
-      isFollower: user.isFollower,
     );
   }
 }

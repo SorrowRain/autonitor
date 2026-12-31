@@ -1,28 +1,30 @@
-import 'dart:convert';
+import 'package:autonitor/l10n/app_localizations.dart';
+import 'package:autonitor/models/account.dart';
+import 'package:autonitor/models/app_settings.dart';
+import 'package:autonitor/models/cache_data.dart';
+import 'package:autonitor/models/twitter_user.dart';
+import 'package:autonitor/providers/analysis_provider.dart';
+import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/providers/commits_provider.dart';
+import 'package:autonitor/providers/media_provider.dart';
+import 'package:autonitor/providers/report_providers.dart';
+import 'package:autonitor/providers/settings_provider.dart';
 import 'package:autonitor/services/database.dart';
-import 'package:autonitor/theme/app_ui.dart';
-import 'package:autonitor/ui/home/commits_page.dart';
+import 'package:autonitor/ui/accounts/account_identity.dart';
+import 'package:autonitor/ui/components/app_controls.dart';
+import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:autonitor/utils/follow_user_mapper.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
-import 'package:autonitor/models/twitter_user.dart';
-import 'package:autonitor/models/cache_data.dart';
-import 'package:autonitor/providers/auth_provider.dart';
-import 'package:autonitor/providers/report_providers.dart';
-import 'package:autonitor/providers/media_provider.dart';
-import 'package:autonitor/ui/subpages/user/profile/user_detail_page.dart';
-import 'package:autonitor/ui/components/user_avatar.dart';
-import 'package:autonitor/ui/components/tab_bar_insets.dart';
-import 'package:autonitor/models/app_settings.dart';
-import 'package:autonitor/providers/analysis_provider.dart';
-import 'package:autonitor/providers/settings_provider.dart';
-import '../../l10n/app_localizations.dart';
-import 'analysis_page.dart';
+import 'package:material_ui/material_ui.dart';
 
-// Declare parts
+import 'analysis_page.dart';
+import 'commits_page.dart';
+
 part 'home_widgets.dart';
+
+enum _Comparison { full, last, pick }
 
 class HomePage extends ConsumerStatefulWidget {
   final VoidCallback onNavigateToAccounts;
@@ -33,407 +35,329 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  bool _choosingSync = false;
+
+  String? get _activeId => ref.read(activeAccountProvider)?.id;
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context)!;
-    final activeAccount = ref.watch(activeAccountProvider);
-    final authState = ref.watch(activeAccountStateProvider);
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.app_title),
-        actions: activeAccount == null
-          ? const []
-          : [
-              Builder(
-                builder: (ctx) {
-                  final compareMode = ref.watch(homeCompareModeProvider);
-                  final cs = Theme.of(ctx).colorScheme;
-                  return PopupMenuButton<String>(
-                    icon: Icon(
-                      Icons.compare_arrows_rounded,
-                      color: compareMode.isCompareMode ? cs.primary : null,
-                    ),
-                    tooltip: l10n.compare_with_latest,
-                    position: PopupMenuPosition.under,
-                    constraints: const BoxConstraints(
-                      minWidth: 230,
-                      maxWidth: 320,
-                    ),
-                    onSelected: (value) async {
-                      final notifier = ref.read(
-                        homeCompareModeProvider.notifier,
-                      );
-                      if (value == 'full') {
-                        notifier.state = const HomeCompareMode.full();
-                      } else if (value == 'last') {
-                        notifier.state = const HomeCompareMode.lastSnapshot();
-                      } else if (value == 'pick') {
-                        await _pickSnapshotToCompare(ctx, activeAccount.id);
-                      }
-                    },
-                    itemBuilder: (ctx) {
-                      Widget buildItem(
-                        String text, {
-                        required bool selected,
-                        IconData? trailingIcon,
-                      }) {
-                        return Row(
-                          children: [
-                            Icon(
-                              selected ? Icons.check_rounded : trailingIcon,
-                              size: 18,
-                              color: selected
-                                  ? cs.primary
-                                  : cs.onSurfaceVariant,
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Text(
-                                text,
-                                softWrap: true,
-                                style: Theme.of(ctx).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      fontWeight: selected
-                                          ? FontWeight.w600
-                                          : FontWeight.normal,
-                                    ),
-                              ),
-                            ),
-                          ],
-                        );
-                      }
-
-                      return [
-                        PopupMenuItem(
-                          value: 'full',
-                          child: buildItem(
-                            l10n.compare_mode_full,
-                            selected: !compareMode.isCompareMode,
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'last',
-                          child: buildItem(
-                            l10n.compare_mode_last,
-                            selected:
-                                compareMode.isCompareMode &&
-                                compareMode.targetRunId == null,
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: 'pick',
-                          child: buildItem(
-                            l10n.compare_mode_pick,
-                            selected:
-                                compareMode.isCompareMode &&
-                                compareMode.targetRunId != null,
-                            trailingIcon: Icons.history_rounded,
-                          ),
-                        ),
-                      ];
-                    },
-                  );
-                },
-              ),
-              IconButton(
-                icon: const Icon(Icons.history_rounded),
-                tooltip: l10n.all_db_history,
-                onPressed: () {
-                  final cache = ref.read(cacheProvider).valueOrNull;
-                  Navigator.of(context).push(
-                    MaterialPageRoute(
-                      builder: (_) => CommitsPage(
-                        lastRunId: cache?.lastRunId ?? '',
-                        lastUpdateTime: cache?.lastUpdateTime,
-                        activeAccountId: activeAccount.id,
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ],
-      ),
-      body: !authState.isInitialized
-          ? const Center(child: CircularProgressIndicator())
-          : activeAccount != null
-          ? Column(
-              children: [
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 220),
-                  curve: Curves.easeOutCubic,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      _buildViewingBanner(context, activeAccount.id),
-                      _buildCompareBanner(context, activeAccount.id),
-                    ],
-                  ),
-                ),
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    switchInCurve: Curves.easeOutCubic,
-                    switchOutCurve: Curves.easeInCubic,
-                    child: KeyedSubtree(
-                      key: ValueKey(
-                        '${activeAccount.id}_${ref.watch(homeCompareModeProvider).isCompareMode}_${ref.watch(homeCompareModeProvider).targetRunId ?? ''}',
-                      ),
-                      child: _buildAccountView(context),
-                    ),
-                  ),
-                ),
-              ],
-            )
-          : _buildNoAccountState(context, widget.onNavigateToAccounts),
-      floatingActionButton:
-          (activeAccount == null || ref.watch(analysisIsRunningProvider))
-          ? null
-          : FloatingActionButton(
-              onPressed: _chooseSyncMode,
-              tooltip: l10n.run,
-              shape: const CircleBorder(),
-              child: const Icon(Icons.sync_rounded),
-            ),
-    );
-  }
-
-  Widget _buildCompareBanner(BuildContext context, String ownerId) {
+    final selection = ref.watch(activeAccountStateProvider);
+    final account = selection.account;
     final mode = ref.watch(homeCompareModeProvider);
-    if (!mode.isCompareMode) return const SizedBox.shrink();
-    final compare = ref.watch(homeCompareResultProvider).valueOrNull;
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    final text = compare != null
-        ? l10n.compare_mode_banner(compare.fromRunId, compare.toRunId)
-        : l10n.compare_mode_last;
-    return Material(
-      color: cs.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-        child: Row(
-          children: [
-            Icon(Icons.compare_arrows_rounded, color: cs.onSecondaryContainer),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                text,
-                style: AppType.footnote.copyWith(
-                  color: cs.onSecondaryContainer,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            TextButton(
-              onPressed: () => _pickSnapshotToCompare(context, ownerId),
-              child: Text(l10n.compare_mode_pick),
-            ),
-            TextButton(
-              onPressed: () => ref.read(homeCompareModeProvider.notifier).state =
-                  const HomeCompareMode.full(),
-              child: Text(l10n.switch_back_full),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+    // A specific snapshot belongs to one account, even when the account
+    // changes from another tab.
+    ref.listen(activeAccountProvider.select((account) => account?.id), (_, _) {
+      if (ref.read(homeCompareModeProvider).targetRunId != null) {
+        ref.invalidate(homeCompareModeProvider);
+      }
+    });
 
-  Future<void> _pickSnapshotToCompare(
-    BuildContext context,
-    String ownerId,
-  ) async {
-    final l10n = AppLocalizations.of(context)!;
-    final logs = await ref.read(syncLogsProvider(ownerId).future);
-    final candidates = logs.length > 1 ? logs.skip(1).toList() : const [];
-    if (!context.mounted) return;
-    if (candidates.isEmpty) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(l10n.no_other_snapshots)));
-      return;
-    }
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-              child: Text(
-                l10n.pick_snapshot_title,
-                style: Theme.of(ctx).textTheme.titleMedium,
-              ),
-            ),
-            Flexible(
-              child: ListView.builder(
-                shrinkWrap: true,
-                itemCount: candidates.length,
-                itemBuilder: (ctx, i) {
-                  final log = candidates[i];
-                  final timeStr = DateFormat(
-                    'yyyy-MM-dd HH:mm',
-                  ).format(log.timestamp.toLocal());
-                  return ListTile(
-                    leading: const Icon(Icons.history_rounded),
-                    title: Text(log.runId),
-                    subtitle: Text(timeStr),
-                    onTap: () => Navigator.pop(ctx, log.runId),
-                  );
-                },
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    if (picked != null && mounted) {
-      ref.read(homeCompareModeProvider.notifier).state =
-          HomeCompareMode.snapshot(picked);
-    }
-  }
-
-  /// 正在查看历史快照时的提示条（此时不允许同步）。
-  Widget _buildViewingBanner(BuildContext context, String ownerId) {
-    final viewing = ref.watch(viewingRunProvider(ownerId)).value;
-    if (viewing == null) return const SizedBox.shrink();
-    final l10n = AppLocalizations.of(context)!;
-    final cs = Theme.of(context).colorScheme;
-    return Material(
-      color: cs.tertiaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Row(
-          children: [
-            Icon(Icons.visibility_outlined, color: cs.onTertiaryContainer),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                l10n.viewing_history_banner(viewing),
-                style: TextStyle(color: cs.onTertiaryContainer),
-              ),
-            ),
-            TextButton(
-              onPressed: () => ref
-                  .read(syncLogsProvider(ownerId).notifier)
-                  .switchBack(),
-              child: Text(l10n.switch_back_latest),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<void> _chooseSyncMode() async {
-    final settings = ref.read(settingsProvider).valueOrNull;
-    if (settings == null) return;
-    if (ref.read(analysisServiceProvider).isProcessing) {
-      if (!mounted) return;
-      Navigator.of(context).push(
-        MaterialPageRoute(builder: (_) => const AnalysisPage()),
-      );
-      return;
-    }
-    final l10n = AppLocalizations.of(context)!;
-    final ownerId = ref.read(activeAccountProvider)?.id;
-    if (ownerId != null &&
-        await ref.read(viewingRunProvider(ownerId).future) != null) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(l10n.viewing_history_sync_blocked)),
-      );
-      return;
-    }
-    if (!mounted) return;
-    final selected = await showDialog<SyncFetchMode>(
-      context: context,
-      builder: (dialogContext) {
-        var selectedMode = settings.effectiveSyncFetchMode;
-        final usesCurlCffi = settings.usesBrowserFingerprint;
-        return StatefulBuilder(
-          builder: (context, setDialogState) => AlertDialog(
-            title: Text(l10n.sync_mode_title),
-            content: RadioGroup<SyncFetchMode>(
-              groupValue: selectedMode,
-              onChanged: (value) {
-                if (value != null) {
-                  setDialogState(() => selectedMode = value);
-                }
-              },
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: SyncFetchMode.values.map((mode) {
-                  final requiresCurlCffi = mode != SyncFetchMode.fast;
-                  final enabled = !requiresCurlCffi || usesCurlCffi;
-                  return RadioListTile<SyncFetchMode>(
-                    value: mode,
-                    enabled: enabled,
-                    title: Text(_syncModeTitle(l10n, mode)),
-                    subtitle: Text(
-                      enabled
-                          ? _syncModeDescription(l10n, mode)
-                          : l10n.sync_mode_requires_curl_cffi,
-                    ),
-                  );
-                }).toList(),
-              ),
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(dialogContext),
-                child: Text(l10n.cancel),
-              ),
-              FilledButton(
-                onPressed: () => Navigator.pop(dialogContext, selectedMode),
-                child: Text(l10n.run),
-              ),
-            ],
+    return AppPage(
+      title: l10n.app_title,
+      actions: [
+        if (account != null) ...[
+          AppAction(
+            icon: Icons.compare_arrows_rounded,
+            label: l10n.compare_with_latest,
+            selected: mode.isCompareMode,
+            onPressed: () => _chooseComparison(account.id, mode),
           ),
-        );
+          AppAction(
+            icon: Icons.history_rounded,
+            label: l10n.all_db_history,
+            onPressed: () => _openHistory(account.id),
+          ),
+        ],
+      ],
+      primaryAction: account == null || ref.watch(analysisIsRunningProvider)
+          ? null
+          : AppAction(
+              icon: Icons.sync_rounded,
+              label: l10n.run,
+              onPressed: () => _chooseSyncMode(account.id),
+            ),
+      body: switch (selection) {
+        ActiveAccountState(loadFailed: true) => AppEmptyState(
+          icon: Icons.warning_amber_rounded,
+          title: l10n.failed_to_load_user_list,
+          action: AppButton(
+            label: l10n.refresh,
+            onPressed: () => ref.read(accountsProvider.notifier).loadAccounts(),
+          ),
+        ).centered(),
+        ActiveAccountState(isInitialized: false) => const Center(
+          child: CircularProgressIndicator.adaptive(),
+        ),
+        ActiveAccountState(account: final account?) => _accountView(
+          account,
+          mode,
+          l10n,
+        ),
+        _ => _noAccount(l10n),
       },
     );
-    if (selected == null || !mounted) return;
+  }
 
-    await ref.read(settingsProvider.notifier).updateSyncFetchMode(selected);
-    if (!mounted) return;
-    Navigator.push(
+  Future<void> _switchAccount(String ownerId) async {
+    final selected = await AppSheet.show<String>(
       context,
-      MaterialPageRoute(builder: (_) => AnalysisPage(syncFetchMode: selected)),
+      title: AppLocalizations.of(context)!.switch_account,
+      child: const _AccountPicker(),
+    );
+    if (selected == null || !mounted || _activeId != ownerId) return;
+    final account = ref
+        .read(accountsProvider)
+        .where((a) => a.id == selected)
+        .firstOrNull;
+    if (account != null && account.id != ownerId) {
+      await ref.read(activeAccountStateProvider.notifier).setActive(account);
+    }
+  }
+
+  Future<void> _openHistory(String ownerId) async {
+    if (_activeId != ownerId) return;
+    final cache = ref.read(cacheProvider).valueOrNull;
+    final current = cache?.accountId == ownerId ? cache : null;
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => CommitsPage(
+          lastRunId: current?.lastRunId ?? '',
+          lastUpdateTime: current?.lastUpdateTime,
+          activeAccountId: ownerId,
+        ),
+      ),
     );
   }
 
-  String _syncModeTitle(AppLocalizations l10n, SyncFetchMode mode) {
-    return switch (mode) {
-      SyncFetchMode.fast => l10n.sync_mode_fast,
-      SyncFetchMode.expert => l10n.sync_mode_expert,
-      SyncFetchMode.fastest => l10n.sync_mode_fastest,
-    };
+  Future<void> _switchBack(String ownerId) async {
+    if (_activeId != ownerId) return;
+    await ref.read(syncLogsProvider(ownerId).notifier).switchBack();
   }
 
-  String _syncModeDescription(AppLocalizations l10n, SyncFetchMode mode) {
-    return switch (mode) {
-      SyncFetchMode.fast => l10n.sync_mode_fast_description,
-      SyncFetchMode.expert => l10n.sync_mode_expert_description,
-      SyncFetchMode.fastest => l10n.sync_mode_fastest_description,
-    };
-  }
-
-  // Navigation logic
-  Future<void> _navigateToUserList(
-    BuildContext context,
-    String categoryKey,
-  ) async {
-    final activeAccount = ref.read(activeAccountProvider);
-    if (activeAccount == null) return;
-    Navigator.push(
+  Future<void> _chooseComparison(String ownerId, HomeCompareMode mode) async {
+    final l10n = AppLocalizations.of(context)!;
+    final viewing = await ref.read(viewingRunProvider(ownerId).future);
+    if (!mounted || _activeId != ownerId) return;
+    final selected = await AppChoices.show<_Comparison>(
       context,
+      title: l10n.compare_with_latest,
+      choices: [
+        AppChoice(
+          value: _Comparison.full,
+          label: l10n.compare_mode_full,
+          selected: !mode.isCompareMode,
+        ),
+        AppChoice(
+          value: _Comparison.last,
+          label: viewing == null
+              ? l10n.compare_mode_last
+              : l10n.compare_with_latest,
+          selected: mode.isCompareMode && mode.targetRunId == null,
+        ),
+        if (viewing == null)
+          AppChoice(
+            value: _Comparison.pick,
+            label: l10n.compare_mode_pick,
+            icon: Icons.history_rounded,
+            selected: mode.targetRunId != null,
+          ),
+      ],
+    );
+    if (selected == null || !mounted || _activeId != ownerId) return;
+    if (selected == _Comparison.pick) {
+      await _pickSnapshot(ownerId);
+      return;
+    }
+    final notifier = ref.read(homeCompareModeProvider.notifier);
+    notifier.state = selected == _Comparison.full
+        ? const HomeCompareMode.full()
+        : const HomeCompareMode.lastSnapshot();
+  }
+
+  Future<void> _pickSnapshot(String ownerId) async {
+    final l10n = AppLocalizations.of(context)!;
+    final logs = await ref.read(syncLogsProvider(ownerId).future);
+    if (!mounted || _activeId != ownerId) return;
+    // Logs are newest first. The latest run is always the comparison target.
+    if (logs.length < 2) {
+      _notify(l10n.no_other_snapshots);
+      return;
+    }
+    final current = ref.read(homeCompareModeProvider).targetRunId;
+    final format = DateFormat('yyyy-MM-dd HH:mm');
+    final picked = await AppSheet.show<String>(
+      context,
+      title: l10n.pick_snapshot_title,
+      child: AppSurface(
+        child: ListView.builder(
+          shrinkWrap: true,
+          itemCount: logs.length - 1,
+          itemBuilder: (sheet, index) {
+            final log = logs[index + 1];
+            return AppRow(
+              title: log.runId,
+              subtitle: format.format(log.timestamp.toLocal()),
+              leading: const AppIcon(Icons.history_rounded),
+              selected: log.runId == current,
+              onTap: () => Navigator.pop(sheet, log.runId),
+            );
+          },
+        ),
+      ),
+    );
+    if (picked == null || !mounted || _activeId != ownerId) return;
+    if (ref.read(viewingRunProvider(ownerId)).asData?.value != null) return;
+    ref.read(homeCompareModeProvider.notifier).state = HomeCompareMode.snapshot(
+      picked,
+    );
+  }
+
+  void _notify(String message) {
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(message)));
+  }
+
+  Future<void> _chooseSyncMode(String ownerId) async {
+    if (_choosingSync || _activeId != ownerId) return;
+    if (ref.read(analysisIsRunningProvider)) {
+      Navigator.of(
+        context,
+      ).push(MaterialPageRoute(builder: (_) => const AnalysisPage()));
+      return;
+    }
+    final settings = ref.read(settingsProvider).valueOrNull;
+    if (settings == null) return;
+    final l10n = AppLocalizations.of(context)!;
+    _choosingSync = true;
+    try {
+      final viewing = await ref.read(viewingRunProvider(ownerId).future);
+      if (!mounted || _activeId != ownerId) return;
+      if (viewing != null) {
+        _notify(l10n.viewing_history_sync_blocked);
+        return;
+      }
+      final selected = await AppChoices.confirm<SyncFetchMode>(
+        context,
+        title: l10n.sync_mode_title,
+        current: settings.effectiveSyncFetchMode,
+        accept: l10n.run,
+        choices: [
+          for (final mode in SyncFetchMode.values)
+            _syncChoice(l10n, mode, settings.supportsSyncMode(mode)),
+        ],
+      );
+      if (selected == null || !mounted || _activeId != ownerId) return;
+      final latest = ref.read(settingsProvider).valueOrNull;
+      if (latest == null ||
+          !latest.supportsSyncMode(selected) ||
+          ref.read(analysisIsRunningProvider)) {
+        return;
+      }
+      await ref.read(settingsProvider.notifier).updateSyncFetchMode(selected);
+      if (!mounted || _activeId != ownerId) return;
+      // The active account or viewed snapshot can change during confirmation.
+      final currentView = await ref.read(viewingRunProvider(ownerId).future);
+      if (!mounted || _activeId != ownerId) return;
+      if (currentView != null) {
+        _notify(l10n.viewing_history_sync_blocked);
+        return;
+      }
+      if (ref.read(analysisIsRunningProvider)) return;
+      Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => AnalysisPage(syncFetchMode: selected),
+        ),
+      );
+    } finally {
+      _choosingSync = false;
+    }
+  }
+
+  AppChoice<SyncFetchMode> _syncChoice(
+    AppLocalizations l10n,
+    SyncFetchMode mode,
+    bool enabled,
+  ) {
+    final (title, description) = switch (mode) {
+      SyncFetchMode.fast => (
+        l10n.sync_mode_fast,
+        l10n.sync_mode_fast_description,
+      ),
+      SyncFetchMode.expert => (
+        l10n.sync_mode_expert,
+        l10n.sync_mode_expert_description,
+      ),
+      SyncFetchMode.fastest => (
+        l10n.sync_mode_fastest,
+        l10n.sync_mode_fastest_description,
+      ),
+    };
+    return AppChoice(
+      value: mode,
+      label: title,
+      subtitle: enabled ? description : l10n.sync_mode_requires_curl_cffi,
+      enabled: enabled,
+    );
+  }
+
+  void _openUserList(
+    String ownerId,
+    String key,
+    String title, {
+    HistoryCompareResult? comparison,
+  }) {
+    if (_activeId != ownerId) return;
+    final users = comparison == null
+        ? null
+        : (comparison.categories[key] ?? const <FollowUser>[])
+              .map((row) => row.toTwitterUser())
+              .toList();
+    final subtitle = comparison == null
+        ? null
+        : AppLocalizations.of(
+            context,
+          )!.compare_mode_banner(comparison.fromRunId, comparison.toRunId);
+    Navigator.of(context).push(
       MaterialPageRoute(
-        builder: (_) =>
-            UserListPage(ownerId: activeAccount.id, categoryKey: categoryKey),
+        builder: (_) => UserListPage(
+          ownerId: ownerId,
+          categoryKey: key,
+          title: title,
+          overrideUsers: users,
+          subtitle: subtitle,
+        ),
+      ),
+    );
+  }
+
+  void _openProfile(Account account) {
+    if (_activeId != account.id) return;
+    final user = TwitterUser(
+      avatarUrl: account.avatarUrl ?? '',
+      avatarLocalPath: account.avatarLocalPath ?? '',
+      bannerLocalPath: account.bannerLocalPath ?? '',
+      name: account.name ?? 'Unknown',
+      screenName: account.screenName ?? account.id,
+      restId: account.id,
+      joinedTime: account.joinTime ?? '',
+      bio: account.bio,
+      location: account.location,
+      bannerUrl: account.bannerUrl,
+      link: account.link,
+      followersCount: account.followersCount,
+      followingCount: account.followingCount,
+      statusesCount: account.statusesCount,
+      mediaCount: account.mediaCount,
+      favouritesCount: account.favouritesCount,
+      listedCount: account.listedCount,
+      isProtected: account.isProtected,
+      isVerified: account.isVerified,
+    );
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (_) => UserDetailPage(user: user, ownerId: account.id),
       ),
     );
   }

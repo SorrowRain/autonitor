@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/theme/app_ui.dart';
-import 'package:autonitor/ui/subpages/user/user_list_page.dart';
+import 'package:autonitor/ui/components/user_list_tile.dart';
 import 'package:diff_match_patch/diff_match_patch.dart' as diff_utils;
 import 'package:material_ui/material_ui.dart';
 import 'package:autonitor/models/twitter_user.dart';
@@ -87,7 +87,6 @@ class ProfileChangeCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
     Map<String, dynamic> data;
 
     try {
@@ -134,8 +133,6 @@ class ProfileChangeCard extends StatelessWidget {
                 mediaDir: mediaDir,
                 avatarLocalPathOverride: avatarLocalPath,
                 onTap: null,
-                followingLabel: l10n.following,
-                isFollower: user.isFollower,
                 customHeroTag: heroTag,
               ),
             ),

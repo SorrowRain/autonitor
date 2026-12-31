@@ -1,5 +1,6 @@
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/main.dart';
+import 'package:autonitor/providers/analysis_provider.dart';
 import 'package:autonitor/services/database.dart';
 import 'package:autonitor/ui/components/ios_tab_bar.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoTabBar;
@@ -17,8 +18,19 @@ const _expanded = Rect.fromLTWH(21, 791, 360, 62);
 const _closed = Rect.fromLTWH(21, 791, 62, 62);
 final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 
-/// Only the UIKit boundary is mocked. Scrolls and tab changes use the app's
-/// actual pages, scaffold, animation controller and platform view widget.
+class _Sync extends StateNotifier<AnalysisState> implements AnalysisService {
+  _Sync() : super(AnalysisState(status: AnalysisStatus.running));
+
+  set status(AnalysisStatus value) => state = state.copyWith(status: value);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => throw UnsupportedError(
+    'Layout tests must not invoke the sync service: ${invocation.memberName}',
+  );
+}
+
+/// Scrolls and tab changes use the app's actual pages, scaffold, animation
+/// controller and platform view widget.
 class _Host {
   _Host(this.tester, {required bool supported}) {
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -72,7 +84,11 @@ class _Host {
   }
 }
 
-Future<_Host> _start(WidgetTester tester, {bool supported = true}) async {
+Future<_Host> _start(
+  WidgetTester tester, {
+  bool supported = true,
+  _Sync? sync,
+}) async {
   final host = _Host(tester, supported: supported);
   SharedPreferences.setMockInitialValues({});
   final db = AppDatabase.forTesting(NativeDatabase.memory());
@@ -85,7 +101,10 @@ Future<_Host> _start(WidgetTester tester, {bool supported = true}) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     ProviderScope(
-      overrides: [databaseProvider.overrideWithValue(db)],
+      overrides: [
+        databaseProvider.overrideWithValue(db),
+        if (sync != null) analysisServiceProvider.overrideWith((_) => sync),
+      ],
       child: const MyApp(),
     ),
   );
@@ -103,6 +122,76 @@ Future<_Host> _settings(WidgetTester tester) async {
 }
 
 void main() {
+  final indicator = find.byKey(const ValueKey('active_sync_indicator'));
+
+  testWidgets('sync button clears the capsule, account action and keyboard', (
+    tester,
+  ) async {
+    final sync = _Sync();
+    final host = await _start(tester, sync: sync);
+    await host.select('settings');
+    await tester.pump(_duration);
+    final position = tester.getRect(indicator);
+    expect(host.reservation.top - position.bottom, 16);
+    await host.drag(-160);
+    await tester.pump(_duration);
+    expect(host.frame, _closed);
+    expect(tester.getRect(indicator), position);
+
+    await host.select('settings');
+    // Deliver the next tap after the expansion has completed.
+    await tester.pump(_duration + const Duration(milliseconds: 16));
+    await host.select('accounts');
+    await tester.pump(_duration);
+    expect(host.tabs.selectedIndex, 2);
+    final add = find.widgetWithIcon(FloatingActionButton, Icons.add_rounded);
+    final button = tester.getRect(indicator);
+    expect(host.reservation.top - button.bottom, 84);
+    expect(button.bottom, lessThan(tester.getTopLeft(add).dy));
+    sync.status = AnalysisStatus.paused;
+    await tester.pump();
+    expect(
+      find.descendant(
+        of: indicator,
+        matching: find.byIcon(Icons.pause_rounded),
+      ),
+      findsOneWidget,
+    );
+
+    tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+    await tester.pump();
+    await tester.pump(_duration);
+    expect(
+      tester.getBottomLeft(indicator).dy,
+      tester.view.physicalSize.height - 320 - 84,
+    );
+    sync.status = AnalysisStatus.completed;
+    await tester.pump();
+    await tester.pump(_duration);
+    expect(indicator, findsNothing);
+  }, variant: _ios);
+
+  testWidgets('Material navigation and rail do not add an iOS inset to sync', (
+    tester,
+  ) async {
+    await _start(tester, sync: _Sync());
+    await tester.pump(_duration);
+    final bar = find.byType(NavigationBar);
+    expect(tester.getTopLeft(bar).dy - tester.getBottomLeft(indicator).dy, 16);
+    tester.widget<NavigationBar>(bar).onDestinationSelected!(2);
+    await tester.pump();
+    await tester.pump(_duration);
+    expect(tester.getTopLeft(bar).dy - tester.getBottomLeft(indicator).dy, 84);
+    tester.view.physicalSize = const Size(874, 402);
+    await tester.pump();
+    await tester.pump(_duration);
+    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(
+      tester.view.physicalSize.height - tester.getBottomLeft(indicator).dy,
+      84,
+    );
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
   testWidgets('one view resizes with fixed insets and no animation messages', (
     tester,
   ) async {

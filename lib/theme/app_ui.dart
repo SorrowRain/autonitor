@@ -24,10 +24,13 @@ abstract final class AppType {
     fontSize: _primary,
     fontWeight: FontWeight.w500,
   );
-  static const body = TextStyle(fontSize: _primary);
+  static const body = TextStyle(
+    fontSize: _primary,
+    fontWeight: FontWeight.w400,
+  );
   static const section = TextStyle(
     fontSize: _secondary,
-    fontWeight: FontWeight.w600,
+    fontWeight: FontWeight.w500,
   );
   static const value = TextStyle(
     fontSize: _secondary,
@@ -59,7 +62,17 @@ abstract final class AppMetrics {
   static const sectionGap = 24.0;
   static const fieldRadius = 12.0;
   static const cardRadius = 16.0;
-  static const iconBox = 30.0;
+  static const preferenceMargin = EdgeInsetsDirectional.symmetric(
+    horizontal: sectionInset,
+    vertical: sectionGap / 2,
+  );
+  static const preferenceSectionPadding = EdgeInsetsDirectional.only(
+    start: inset,
+    bottom: 6,
+  );
+  static const preferenceLineGap = 2.0;
+  static const preferenceGlyph = 18.0;
+  static const iconBox = 28.0;
   static const iconRadius = 7.0;
   static const iconSize = 20.0;
   static const toolbarIcon = 21.0;
@@ -67,5 +80,5 @@ abstract final class AppMetrics {
 
   static bool stackValue(BuildContext context) =>
       MediaQuery.sizeOf(context).width < 370 ||
-      MediaQuery.textScalerOf(context).scale(AppType.rowTitle.fontSize!) > 19;
+      MediaQuery.textScalerOf(context).scale(AppType.body.fontSize!) > 19;
 }

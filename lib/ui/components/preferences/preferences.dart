@@ -14,7 +14,7 @@ typedef Section = ui.AbstractSettingsSection;
 
 const _theme = ui.SettingsThemeData(
   titleTextStyle: AppType.section,
-  tileTextStyle: AppType.rowTitle,
+  tileTextStyle: AppType.body,
   tileDescriptionTextStyle: AppType.footnote,
 );
 
@@ -32,6 +32,8 @@ Widget list(List<Section> sections, {required double bottom}) {
 Section section(BuildContext context, String title, List<Widget> rows) {
   if (AppUi.isIOS) {
     return ui.SettingsSection(
+      margin: AppMetrics.preferenceMargin,
+      titlePadding: AppMetrics.preferenceSectionPadding,
       title: Text(title),
       tiles: [
         for (final row in rows)
@@ -50,6 +52,47 @@ Section section(BuildContext context, String title, List<Widget> rows) {
   );
 }
 
+// Keep the minimum inside the tile's hit area. A fixed height would clip
+// wrapped labels and Dynamic Type. All callers opt out of the package's
+// default 16-point padding above and below the title.
+Widget _rowContent(Widget child) => Container(
+  constraints: const BoxConstraints(
+    minHeight: ios.kMinInteractiveDimensionCupertino,
+  ),
+  alignment: AlignmentDirectional.centerStart,
+  padding: const EdgeInsets.symmetric(vertical: AppMetrics.smallGap),
+  child: child,
+);
+
+Widget _choiceContent(BuildContext context, String title, String value) {
+  final labels = [
+    Text(title),
+    Text(
+      value,
+      style: AppType.value.copyWith(
+        color: ios.CupertinoColors.secondaryLabel.resolveFrom(context),
+      ),
+    ),
+  ];
+  // Use the rendered widths of both translations. A short selection can
+  // share the row even when another option in the same menu is much longer.
+  return _rowContent(
+    AppMetrics.stackValue(context)
+        ? Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: AppMetrics.preferenceLineGap,
+            children: labels,
+          )
+        : OverflowBar(
+            alignment: MainAxisAlignment.spaceBetween,
+            overflowAlignment: OverflowBarAlignment.start,
+            overflowSpacing: AppMetrics.preferenceLineGap,
+            spacing: AppMetrics.smallGap,
+            children: labels,
+          ),
+  );
+}
+
 Widget link(
   BuildContext context,
   IconData icon,
@@ -61,7 +104,8 @@ Widget link(
   if (AppUi.isIOS) {
     return ui.SettingsTile.navigation(
       leading: _iosIcon(icon),
-      title: Text(title),
+      titlePadding: EdgeInsets.zero,
+      title: _rowContent(Text(title)),
       onPressed: (_) => open(),
     );
   }
@@ -84,7 +128,8 @@ Widget toggle(
   if (AppUi.isIOS) {
     return ui.SettingsTile.switchTile(
       leading: _iosIcon(icon),
-      title: Text(title),
+      titlePadding: EdgeInsets.zero,
+      title: _rowContent(Text(title)),
       initialValue: value,
       onToggle: onChanged,
     );
@@ -110,7 +155,6 @@ Widget choice<T extends Object>(
   ({String label, VoidCallback open})? help,
   Color? Function(T)? swatch,
   String? description,
-  bool multiline = false,
 }) {
   if (!AppUi.isIOS) {
     return _MaterialChoice<T>(
@@ -122,20 +166,10 @@ Widget choice<T extends Object>(
       help: help,
     );
   }
-  final stacked = multiline || AppMetrics.stackValue(context);
-  // The package has a separate hard-coded style for inline values. Both
-  // placements must use the same role, including scaled and localized text.
-  final value = Text(
-    options[currentValue] ?? '',
-    style: AppType.value.copyWith(
-      color: ios.CupertinoColors.secondaryLabel.resolveFrom(context),
-    ),
-  );
   return ui.SettingsTile.navigation(
     leading: _iosIcon(icon),
-    title: Text(title),
-    value: stacked ? null : value,
-    titleDescription: stacked ? value : null,
+    titlePadding: EdgeInsets.zero,
+    title: _choiceContent(context, title, options[currentValue] ?? ''),
     description: description == null ? null : Text(description),
     onPressed: (context) async {
       final choice = await Navigator.of(context).push<T>(
@@ -166,15 +200,21 @@ Widget _iosChoicePage<T extends Object>(
         leading: swatch != null
             ? Icon(
                 ios.CupertinoIcons.circle_fill,
-                size: 22,
+                size: AppMetrics.iconSize,
                 color: swatch(key) ?? ios.CupertinoColors.systemGrey,
               )
             : null,
-        title: Semantics(selected: key == currentValue, child: Text(label)),
+        titlePadding: EdgeInsets.zero,
+        title: _rowContent(
+          Semantics(selected: key == currentValue, child: Text(label)),
+        ),
+        trailingPadding: const EdgeInsetsDirectional.only(
+          start: AppMetrics.smallGap,
+        ),
         trailing: key == currentValue
             ? Icon(
                 ios.CupertinoIcons.checkmark,
-                size: 19,
+                size: AppMetrics.preferenceGlyph,
                 color: ios.CupertinoTheme.of(context).primaryColor,
               )
             : null,
@@ -184,7 +224,7 @@ Widget _iosChoicePage<T extends Object>(
   return AppNavigation.groupedPage(
     title,
     list([
-      ui.SettingsSection(tiles: tiles),
+      ui.SettingsSection(margin: AppMetrics.preferenceMargin, tiles: tiles),
     ], bottom: MediaQuery.paddingOf(context).bottom + AppMetrics.inset),
     trailing: help == null
         ? null
@@ -203,7 +243,8 @@ Widget unavailable(IconData icon, String title, String explanation) {
   if (AppUi.isIOS) {
     return ui.SettingsTile(
       leading: _iosIcon(icon),
-      title: Text(title),
+      titlePadding: EdgeInsets.zero,
+      title: _rowContent(Text(title)),
       description: Text(explanation),
       enabled: false,
     );

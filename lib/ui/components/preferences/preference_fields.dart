@@ -13,6 +13,7 @@ Widget textField(
 }) {
   if (AppUi.isIOS) {
     return ui.SettingsTile(
+      compact: true,
       title: Text(title),
       titleDescription: ios.CupertinoTextFormFieldRow(
         padding: EdgeInsets.zero,
@@ -107,7 +108,9 @@ List<Widget> editableList<T>(
     return [
       for (final item in items)
         ui.SettingsTile(
-          title: Text(label(item)),
+          titlePadding: EdgeInsets.zero,
+          title: _rowContent(Text(label(item))),
+          trailingPadding: EdgeInsets.zero,
           trailing: ios.CupertinoButton(
             padding: EdgeInsets.zero,
             onPressed: () => remove(item),
@@ -120,10 +123,13 @@ List<Widget> editableList<T>(
         ),
       if (add != null)
         ui.SettingsTile(
-          title: Text(
-            addLabel,
-            style: TextStyle(
-              color: ios.CupertinoTheme.of(context).primaryColor,
+          titlePadding: EdgeInsets.zero,
+          title: _rowContent(
+            Text(
+              addLabel,
+              style: TextStyle(
+                color: ios.CupertinoTheme.of(context).primaryColor,
+              ),
             ),
           ),
           leading: const Icon(

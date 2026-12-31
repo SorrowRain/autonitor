@@ -56,7 +56,6 @@ prefs.Section _buildNetworkSection(
     prefs.choice<String>(
       context,
       title: l10n.api_request_mode,
-      multiline: true,
       icon: Icons.code_outlined,
       currentValue: settings.apiRequestMode,
       help: (label: l10n.view_on_github, open: _openRequestHelp),

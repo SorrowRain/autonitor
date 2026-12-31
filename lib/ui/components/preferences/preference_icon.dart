@@ -70,7 +70,7 @@ Widget _iosIcon(IconData icon) {
     ),
     child: Icon(
       symbol,
-      size: AppMetrics.iconSize,
+      size: AppMetrics.preferenceGlyph,
       color: ios.CupertinoColors.white,
     ),
   );

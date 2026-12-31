@@ -70,6 +70,31 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  testWidgets('iOS single-line settings and choices keep compact tap targets', (
+    tester,
+  ) async {
+    // Short labels fit on one line even with the widget test font.
+    final l10n = await _openSettings(tester, locale: const Locale('zh'));
+
+    Rect expectCompactRow(String label) {
+      final bounds = tester.getRect(find.widgetWithText(SettingsTile, label));
+      expect(bounds.height, inInclusiveRange(44, 46), reason: label);
+      return bounds;
+    }
+
+    expectCompactRow(l10n.view_log);
+    expectCompactRow(l10n.save_avatar_history);
+    expectCompactRow(l10n.api_request_mode);
+    expectCompactRow(l10n.media_save_scope);
+    final mode = expectCompactRow(l10n.theme_mode);
+
+    // Tap below the text to exercise the padded part of the row.
+    await tester.tapAt(mode.bottomCenter - const Offset(0, 4));
+    await tester.pumpAndSettle();
+    expectCompactRow(l10n.follow_system);
+    expectCompactRow(l10n.theme_mode_dark);
+  }, variant: _ios);
+
   for (final width in [390.0, 320.0]) {
     testWidgets('iOS renders the settings type hierarchy at width $width', (
       tester,
@@ -101,7 +126,7 @@ void main() {
       );
       expect(section, greaterThan(footnote));
       for (final row in [l10n.language, l10n.theme_mode]) {
-        final title = expectType(row, AppType.rowTitle);
+        final title = expectType(row, AppType.body);
         final value = expectType(l10n.follow_system, AppType.value, row: row);
         expect(navigation, greaterThanOrEqualTo(title), reason: row);
         expect(title, greaterThan(value), reason: row);
@@ -114,7 +139,7 @@ void main() {
         l10n.theme_mode_light,
         l10n.theme_mode_dark,
       ]) {
-        expectType(option, AppType.rowTitle);
+        expectType(option, AppType.body);
       }
     }, variant: _ios);
   }
@@ -138,11 +163,16 @@ void main() {
       tester.getTopLeft(value).dy,
       greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
     );
+    final bounds = tester.getRect(row);
+    expect(bounds.height, greaterThan(46));
+    expect(tester.getTopLeft(title).dy, greaterThanOrEqualTo(bounds.top));
+    expect(tester.getBottomLeft(value).dy, lessThanOrEqualTo(bounds.bottom));
     final primary = tester.renderObject<RenderParagraph>(title);
     final secondary = tester.renderObject<RenderParagraph>(value);
-    expect(primary.text.style!.fontSize, AppType.rowTitle.fontSize);
+    expect(primary.text.style!.fontSize, AppType.body.fontSize);
     expect(secondary.text.style!.fontSize, AppType.value.fontSize);
     expect(secondary.text.style!.color, isNot(primary.text.style!.color));
+    expect(primary.textScaler.scale(10), 15);
     expect(secondary.textScaler.scale(10), 15);
     await _tap(tester, title);
     expect(
@@ -247,6 +277,15 @@ void main() {
     await _scrollTo(tester, scope);
     await _tap(tester, scope);
     await _tap(tester, find.text(l10n.media_save_trusted_circle));
+    final longValue = find.text(l10n.media_save_trusted_circle);
+    expect(
+      tester.getTopLeft(longValue).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(scope).dy),
+    );
+    expect(
+      tester.renderObject<RenderParagraph>(longValue).didExceedMaxLines,
+      isFalse,
+    );
     final add = find.text(l10n.trusted_circle_add_handle);
     await _scrollTo(tester, add);
     await _tap(tester, add);

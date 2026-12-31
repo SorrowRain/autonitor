@@ -40,7 +40,6 @@ prefs.Section _buildStorageSection(
     prefs.choice<MediaSaveScope>(
       context,
       title: l10n.media_save_scope,
-      multiline: true,
       icon: Icons.group_outlined,
       currentValue: settings.mediaSaveScope,
       description: settings.mediaSaveScope == MediaSaveScope.trustedCircle

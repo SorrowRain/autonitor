@@ -18,10 +18,10 @@
 
 ## 文字层级
 
-- 导航标题用 `navigationTitle`，普通列表的标题用 `rowTitle`。iOS 设置项和选项用常规字重的 `body`。当前值用 `value` 和系统次要文字色。标题应比当前值醒目。
+- 导航标题用 `navigationTitle`，普通列表的标题用 `rowTitle`。iOS 设置项和选项用常规字重的 `body`。设置当前值用 `preferenceValue`，与标题同字号、同字重，用系统次要文字色区分。普通列表的副标题仍用 `value`。
 - 分组标题用 `section`，说明用 `footnote`。图表刻度用 `chartLabel`，避免改设置值时连带改变图表。
 - 优先继承平台主题。需要指定样式时选用文字角色，按需调整颜色和等宽字体。页面内不写字号数字，不关掉系统文字缩放。
-- iOS 设置行以 Cupertino 最小交互尺寸为下限，内容增高时行高随之增加。用 `_rowContent` 包住标题并将 `titlePadding` 设为零，避免叠加组件库的默认留白。
+- iOS 分组行的最低高度由 `AppMetrics.preferenceRowHeight` 控制，长文本和大字可以撑高整行。跳转和单选共用 `_disclosure`。新增行使用 `_rowContent` 并将 `titlePadding` 设为零，避免叠加组件库的默认留白。
 - 单选行按标题与当前值的实际宽度排版。放不下、窄屏或使用大字时，当前值移到标题下方。页面无需按语言指定行数。
 
 ## 添加一个设置

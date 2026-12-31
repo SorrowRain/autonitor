@@ -28,10 +28,10 @@ abstract final class AppType {
     fontSize: _primary,
     fontWeight: FontWeight.w400,
   );
-  static const section = TextStyle(
-    fontSize: _secondary,
-    fontWeight: FontWeight.w500,
-  );
+  // In grouped settings, color distinguishes the current value from the
+  // label. They share the same system body font and scale together.
+  static const preferenceValue = body;
+  static const section = navigationTitle;
   static const value = TextStyle(
     fontSize: _secondary,
     fontWeight: FontWeight.w400,
@@ -62,13 +62,25 @@ abstract final class AppMetrics {
   static const sectionGap = 24.0;
   static const fieldRadius = 12.0;
   static const cardRadius = 16.0;
+  // Grouped settings on iPhone. The tile already insets its leading
+  // widget by 16 points. Align the icon at 34 and the label at 76.
+  static const preferenceRowHeight = 53.0;
   static const preferenceMargin = EdgeInsetsDirectional.symmetric(
-    horizontal: sectionInset,
-    vertical: sectionGap / 2,
+    horizontal: inset,
+    vertical: 14,
   );
   static const preferenceSectionPadding = EdgeInsetsDirectional.only(
-    start: inset,
+    start: sectionInset,
     bottom: 6,
+  );
+  static const preferenceIconPadding = EdgeInsetsDirectional.only(
+    start: 2,
+    end: 14,
+  );
+  static const preferenceChevronPadding = EdgeInsetsDirectional.only(start: 6);
+  static const preferenceFooterPadding = EdgeInsetsDirectional.symmetric(
+    horizontal: sectionInset,
+    vertical: smallGap,
   );
   static const preferenceLineGap = 2.0;
   static const preferenceGlyph = 18.0;

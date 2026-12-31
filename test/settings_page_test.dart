@@ -5,6 +5,7 @@ import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/settings/settings_page.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show
+        CupertinoColors,
         CupertinoIcons,
         CupertinoNavigationBar,
         CupertinoNavigationBarBackButton,
@@ -19,6 +20,7 @@ import 'package:settings_ui/settings_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
+const _referenceRowHeight = 53.3;
 
 Future<AppLocalizations> _openSettings(
   WidgetTester tester, {
@@ -70,29 +72,54 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
-  testWidgets('iOS single-line settings and choices keep compact tap targets', (
+  testWidgets('iOS settings and choices match the native grouped layout', (
     tester,
   ) async {
-    // Short labels fit on one line even with the widget test font.
-    final l10n = await _openSettings(tester, locale: const Locale('zh'));
+    // Match the reference phone in logical points. Short labels fit on one
+    // line even with the widget test font.
+    const width = 402.0;
+    final l10n = await _openSettings(
+      tester,
+      width: width,
+      locale: const Locale('zh'),
+    );
 
-    Rect expectCompactRow(String label) {
+    Rect expectSingleLineRow(String label) {
       final bounds = tester.getRect(find.widgetWithText(SettingsTile, label));
-      expect(bounds.height, inInclusiveRange(44, 46), reason: label);
+      expect(bounds.height, closeTo(_referenceRowHeight, 2), reason: label);
+      expect(bounds.left, closeTo(16, 1), reason: label);
+      expect(width - bounds.right, closeTo(16, 1), reason: label);
       return bounds;
     }
 
-    expectCompactRow(l10n.view_log);
-    expectCompactRow(l10n.save_avatar_history);
-    expectCompactRow(l10n.api_request_mode);
-    expectCompactRow(l10n.media_save_scope);
-    final mode = expectCompactRow(l10n.theme_mode);
+    final icon = tester.getRect(find.byIcon(CupertinoIcons.globe));
+    expect(icon.left, closeTo(34, 1));
+    expect(icon.width, closeTo(28, 1));
+    final title = tester.getRect(find.text(l10n.language));
+    final value = tester.getRect(
+      find.descendant(
+        of: find.widgetWithText(SettingsTile, l10n.language),
+        matching: find.text(l10n.follow_system),
+      ),
+    );
+    expect(title.left, closeTo(76, 1));
+    expect(value.left, greaterThan(title.right));
+    expect(value.right, closeTo(346, 1));
+    final divider = tester.element(find.byType(Divider).first);
+    expect(DividerTheme.of(divider).endIndent, closeTo(20, 1));
+    expect(value.center.dy, closeTo(title.center.dy, 2));
+    expect(tester.getTopLeft(find.text(l10n.general)).dx, closeTo(36, 1));
+    expectSingleLineRow(l10n.view_log);
+    expectSingleLineRow(l10n.save_avatar_history);
+    expectSingleLineRow(l10n.api_request_mode);
+    expectSingleLineRow(l10n.media_save_scope);
+    final mode = expectSingleLineRow(l10n.theme_mode);
 
     // Tap below the text to exercise the padded part of the row.
     await tester.tapAt(mode.bottomCenter - const Offset(0, 4));
     await tester.pumpAndSettle();
-    expectCompactRow(l10n.follow_system);
-    expectCompactRow(l10n.theme_mode_dark);
+    expectSingleLineRow(l10n.follow_system);
+    expectSingleLineRow(l10n.theme_mode_dark);
   }, variant: _ios);
 
   for (final width in [390.0, 320.0]) {
@@ -101,7 +128,7 @@ void main() {
     ) async {
       final l10n = await _openSettings(tester, width: width);
 
-      double expectType(String label, TextStyle role, {String? row}) {
+      TextStyle expectType(String label, TextStyle role, {String? row}) {
         final text = find.text(label, findRichText: true);
         final target = row == null
             ? text
@@ -115,7 +142,7 @@ void main() {
         if (role.fontWeight case final weight?) {
           expect(style.fontWeight ?? FontWeight.normal, weight, reason: reason);
         }
-        return style.fontSize!;
+        return style;
       }
 
       final navigation = expectType(l10n.settings, AppType.navigationTitle);
@@ -124,12 +151,41 @@ void main() {
         l10n.schedule_unavailable_ios,
         AppType.footnote,
       );
-      expect(section, greaterThan(footnote));
+      expect(section.fontSize, closeTo(17, 0.5));
+      expect(section.fontWeight, FontWeight.w600);
+      expect(section.fontSize, greaterThan(footnote.fontSize!));
       for (final row in [l10n.language, l10n.theme_mode]) {
         final title = expectType(row, AppType.body);
-        final value = expectType(l10n.follow_system, AppType.value, row: row);
-        expect(navigation, greaterThanOrEqualTo(title), reason: row);
-        expect(title, greaterThan(value), reason: row);
+        final value = expectType(
+          l10n.follow_system,
+          AppType.preferenceValue,
+          row: row,
+        );
+        expect(
+          navigation.fontSize,
+          greaterThanOrEqualTo(title.fontSize!),
+          reason: row,
+        );
+        expect(title.fontSize, section.fontSize, reason: row);
+        expect(
+          title.fontWeight ?? FontWeight.normal,
+          FontWeight.normal,
+          reason: row,
+        );
+        expect(value.fontSize, title.fontSize, reason: row);
+        expect(
+          value.fontWeight ?? FontWeight.normal,
+          FontWeight.normal,
+          reason: row,
+        );
+        expect(value.color, isNot(title.color), reason: row);
+        expect(
+          value.color,
+          CupertinoColors.secondaryLabel.resolveFrom(
+            tester.element(find.text(row)),
+          ),
+          reason: row,
+        );
       }
 
       await _tap(tester, find.text(l10n.theme_mode));
@@ -164,13 +220,13 @@ void main() {
       greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
     );
     final bounds = tester.getRect(row);
-    expect(bounds.height, greaterThan(46));
+    expect(bounds.height, greaterThan(_referenceRowHeight));
     expect(tester.getTopLeft(title).dy, greaterThanOrEqualTo(bounds.top));
     expect(tester.getBottomLeft(value).dy, lessThanOrEqualTo(bounds.bottom));
     final primary = tester.renderObject<RenderParagraph>(title);
     final secondary = tester.renderObject<RenderParagraph>(value);
     expect(primary.text.style!.fontSize, AppType.body.fontSize);
-    expect(secondary.text.style!.fontSize, AppType.value.fontSize);
+    expect(secondary.text.style!.fontSize, AppType.preferenceValue.fontSize);
     expect(secondary.text.style!.color, isNot(primary.text.style!.color));
     expect(primary.textScaler.scale(10), 15);
     expect(secondary.textScaler.scale(10), 15);
@@ -276,7 +332,16 @@ void main() {
     final scope = find.text(l10n.media_save_scope);
     await _scrollTo(tester, scope);
     await _tap(tester, scope);
-    await _tap(tester, find.text(l10n.media_save_trusted_circle));
+    final option = find.text(l10n.media_save_trusted_circle);
+    expect(
+      tester.renderObject<RenderParagraph>(option).didExceedMaxLines,
+      isFalse,
+    );
+    expect(
+      tester.getSize(option).height,
+      greaterThan(tester.getSize(find.text(l10n.media_save_all)).height),
+    );
+    await _tap(tester, option);
     final longValue = find.text(l10n.media_save_trusted_circle);
     expect(
       tester.getTopLeft(longValue).dy,

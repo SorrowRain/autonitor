@@ -61,17 +61,28 @@ Widget _iosIcon(IconData icon) {
     ),
     _ => (icon, ios.CupertinoColors.systemGrey),
   };
-  return Container(
-    width: AppMetrics.iconBox,
-    height: AppMetrics.iconBox,
-    decoration: BoxDecoration(
-      color: color,
-      borderRadius: BorderRadius.circular(AppMetrics.iconRadius),
-    ),
-    child: Icon(
-      symbol,
-      size: AppMetrics.preferenceGlyph,
-      color: ios.CupertinoColors.white,
-    ),
+  return Builder(
+    builder: (context) {
+      final tint = color.resolveFrom(context);
+      return Container(
+        width: AppMetrics.iconBox,
+        height: AppMetrics.iconBox,
+        decoration: ShapeDecoration(
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(AppMetrics.iconRadius),
+          ),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [Color.lerp(tint, ios.CupertinoColors.white, 0.09)!, tint],
+          ),
+        ),
+        child: Icon(
+          symbol,
+          size: AppMetrics.preferenceGlyph,
+          color: ios.CupertinoColors.white,
+        ),
+      );
+    },
   );
 }

@@ -1224,6 +1224,30 @@ abstract class AppLocalizations {
   /// **'Yes'**
   String get filters_yes;
 
+  /// No description provided for @account_status_normal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get account_status_normal;
+
+  /// No description provided for @cookie_missing_account_id.
+  ///
+  /// In en, this message translates to:
+  /// **'This cookie has no valid account ID (twid).'**
+  String get cookie_missing_account_id;
+
+  /// No description provided for @cookie_wrong_account.
+  ///
+  /// In en, this message translates to:
+  /// **'This cookie belongs to a different account.'**
+  String get cookie_wrong_account;
+
+  /// No description provided for @cookie_wrong_profile.
+  ///
+  /// In en, this message translates to:
+  /// **'The returned profile does not match the account in the cookie.'**
+  String get cookie_wrong_profile;
+
   /// Localized text for the account_status message.
   ///
   /// In en, this message translates to:

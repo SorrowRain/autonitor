@@ -77,7 +77,9 @@ class SecureStorageService {
     try {
       final allValues = await _storage.readAll();
       for (final key
-          in allValues.keys.where((key) => key.startsWith('cookie_')).toList()) {
+          in allValues.keys
+              .where((key) => key.startsWith('cookie_'))
+              .toList()) {
         await _storage.delete(key: key);
       }
     } catch (e, s) {
@@ -90,14 +92,10 @@ class SecureStorageService {
     }
   }
 
-  Future<String?> readActiveAccountId() async {
-    try {
-      return await _storage.read(key: _activeAccountIdKey);
-    } catch (e, s) {
-      logger.e("Error reading active account ID", error: e, stackTrace: s);
-      return null;
-    }
-  }
+  // A missing key permits a default selection. A failed read must not
+  // cause the saved selection to be overwritten or a different account to sync.
+  Future<String?> readActiveAccountId() =>
+      _storage.read(key: _activeAccountIdKey);
 
   Future<void> saveActiveAccountId(String id) async {
     try {

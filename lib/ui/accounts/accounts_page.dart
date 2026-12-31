@@ -1,19 +1,15 @@
-import 'package:autonitor/ui/components/app_dialog.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:autonitor/l10n/app_localizations.dart';
+import 'package:autonitor/models/account.dart';
+import 'package:autonitor/providers/auth_provider.dart';
 import 'package:autonitor/providers/media_provider.dart';
-import 'package:autonitor/ui/accounts/webview_login_page.dart';
-import 'package:autonitor/ui/components/user_avatar.dart';
-import 'package:autonitor/ui/components/tab_bar_insets.dart';
-import 'package:autonitor/ui/components/task_progress_dialog.dart';
 import 'package:autonitor/theme/app_theme.dart';
-import 'package:autonitor/theme/app_ui.dart';
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter/services.dart';
+import 'package:autonitor/ui/components/app_controls.dart';
+import 'package:autonitor/ui/components/task_progress_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../../providers/auth_provider.dart';
-import '../../l10n/app_localizations.dart';
-import '../../models/account.dart';
-import '../../services/log_service.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'account_list.dart';
+import 'account_login.dart';
 
 class AccountsPage extends ConsumerStatefulWidget {
   final bool useSideNav;
@@ -24,46 +20,107 @@ class AccountsPage extends ConsumerStatefulWidget {
 }
 
 class _AccountsPageState extends ConsumerState<AccountsPage> {
-  bool _accountTaskRunning = false;
+  bool _busy = false;
 
-  Future<void> _navigateAndAddAccount(BuildContext context) async {
-    final source = await _showLoginOptions(context);
-
-    // Fix: Guard against using context across async gap
-    if (source == null || !context.mounted) return;
-
-    String? cookie;
-
-    if (source == 'browser') {
-      final result = await Navigator.push<String>(
-        context,
-        MaterialPageRoute(
-          // Keep the iOS edge swipe for WKWebView's own history.
-          fullscreenDialog: defaultTargetPlatform == TargetPlatform.iOS,
-          builder: (_) => const WebViewLoginPage(),
+  void _notify(String message, {bool failure = false}) {
+    final colors = Theme.of(context).colorScheme;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          content: Text(
+            message,
+            style: TextStyle(
+              color: failure
+                  ? colors.onErrorContainer
+                  : colors.onPrimaryContainer,
+            ),
+          ),
+          backgroundColor: failure
+              ? colors.errorContainer
+              : colors.primaryContainer,
+          behavior: SnackBarBehavior.floating,
         ),
       );
+  }
 
-      if (!context.mounted) return;
-
-      cookie = result;
-    } else if (source == 'manual') {
-      String? result;
-      if (mounted) {
-        result = await _showManualInputDialog(context);
-      }
-
-      if (!mounted || result == null) return;
-
-      cookie = result;
-    }
-
-    if (cookie != null && cookie.isNotEmpty) {
-      await _handleLogin(cookie);
+  // Lock the entire operation, including the chooser and confirmation, before
+  // awaiting anything. A second tap can arrive before the next frame.
+  Future<void> _run(Future<void> Function() action, String fallback) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      await action();
+    } catch (error) {
+      if (mounted) _notify(_safeError(error, fallback), failure: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _confirmAndDelete(Account account) async {
+  String _safeError(Object error, String fallback) {
+    if (!mounted) return fallback;
+    final l10n = AppLocalizations.of(context)!;
+    return switch (error) {
+      AccountCookieError.missingId => l10n.cookie_missing_account_id,
+      AccountCookieError.wrongAccount => l10n.cookie_wrong_account,
+      AccountCookieError.wrongProfile => l10n.cookie_wrong_profile,
+      _ => fallback,
+    };
+  }
+
+  Future<void> _saveCookie(String input, [Account? account]) async {
+    if (!mounted) return;
+    final notifier = ref.read(accountsProvider.notifier);
+    final cookie = input.trim();
+    if (account == null) {
+      await notifier.addAccount(cookie);
+    } else {
+      await notifier.updateAccountCookie(account.id, cookie);
+    }
+  }
+
+  Future<void> _addAccount() async {
+    final l10n = AppLocalizations.of(context)!;
+    final method = await AccountLogin.choose(context);
+    if (!mounted || method == null) return;
+    if (method == AccountLogin.manual) {
+      if (await _editCookie() != true) return;
+    } else {
+      final cookie = await AccountLogin.openBrowser(context);
+      if (!mounted || cookie == null || cookie.isEmpty) return;
+      await withTaskProgress(
+        context,
+        l10n.saving_account,
+        () => _saveCookie(cookie),
+      );
+    }
+    if (mounted) _notify(l10n.account_added_successfully);
+  }
+
+  Future<bool?> _editCookie([Account? account]) {
+    final l10n = AppLocalizations.of(context)!;
+    return AppTextEditor(
+      title: account == null ? l10n.manual_cookie : l10n.cookie,
+      initialValue: account?.cookie ?? '',
+      placeholder: 'auth_token=...; twid=u%3D...',
+      helper: account?.cookie.isEmpty == true
+          ? l10n.restored_account_cookie_required
+          : null,
+      style: AppType.footnote.copyWith(
+        fontFamily: 'monospace',
+        fontFamilyFallback: AppTheme.monospaceFallback,
+      ),
+      copy: account?.cookie.isNotEmpty == true ? l10n.copy : null,
+      cancel: l10n.cancel,
+      accept: l10n.ok,
+      emptyError: l10n.no_cookie_found,
+      errorMessage: (error) => _safeError(error, l10n.browser_login_error),
+      onSave: (input) => _saveCookie(input, account),
+    ).show(context);
+  }
+
+  Future<void> _delete(Account account) async {
     final l10n = AppLocalizations.of(context)!;
     final confirmed = await AppDialog.confirm(
       context,
@@ -73,194 +130,35 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
       accept: l10n.delete,
       destructive: true,
     );
-    if (confirmed == true && mounted) {
-      ref.read(accountsProvider.notifier).removeAccount(account.id);
+    if (mounted && confirmed == true) {
+      await ref.read(accountsProvider.notifier).removeAccount(account.id);
     }
   }
 
-  Future<String?> _showLoginOptions(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final iconColor = theme.colorScheme.onSurfaceVariant;
-
-    return showModalBottomSheet<String>(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheetContext) => DraggableScrollableSheet(
-        expand: false,
-        initialChildSize: 0.35,
-        minChildSize: 0.2,
-        maxChildSize: 0.65,
-        builder: (context, scrollController) => ListView(
-          controller: scrollController,
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          children: [
-            Text(
-              l10n.choose_login_method,
-              style: theme.textTheme.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: 8),
-            if (defaultTargetPlatform == TargetPlatform.android ||
-                defaultTargetPlatform == TargetPlatform.iOS)
-              ListTile(
-                leading: Icon(Icons.web, color: iconColor),
-                title: Text(l10n.browser_login),
-                onTap: () => Navigator.pop(sheetContext, 'browser'),
-              ),
-            ListTile(
-              leading: Icon(Icons.edit_note, color: iconColor),
-              title: Text(l10n.manual_cookie),
-              onTap: () => Navigator.pop(sheetContext, 'manual'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Future<String?> _showManualInputDialog(BuildContext context) {
-    final l10n = AppLocalizations.of(context)!;
-    final controller = TextEditingController();
-    return showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.manual_cookie),
-        content: TextField(
-          controller: controller,
-          maxLines: 5,
-          autocorrect: false,
-          enableSuggestions: false,
-          smartDashesType: SmartDashesType.disabled,
-          smartQuotesType: SmartQuotesType.disabled,
-          decoration: const InputDecoration(
-            border: OutlineInputBorder(),
-            hintText: 'auth_token=...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: Text(l10n.ok),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _handleLogin(String cookie) async {
-    final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
-    if (_accountTaskRunning) return;
-    setState(() => _accountTaskRunning = true);
-    try {
-      await withTaskProgress(
-        context,
-        l10n.saving_account,
-        () => ref.read(accountsProvider.notifier).addAccount(cookie),
-      );
-      if (mounted) {
-        scaffoldMessenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n.account_added_successfully,
-              style: TextStyle(color: theme.colorScheme.onPrimaryContainer),
-            ),
-            backgroundColor: theme.colorScheme.primaryContainer,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        scaffoldMessenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              "$e",
-              style: TextStyle(color: theme.colorScheme.onError),
-            ),
-            backgroundColor: theme.colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _accountTaskRunning = false);
-    }
-  }
-
-  Future<void> _refreshAllAccounts() async {
-    if (_accountTaskRunning) return;
-
-    final theme = Theme.of(context);
-    final scaffoldMessenger = ScaffoldMessenger.of(context);
+  Future<void> _refresh() async {
     final accounts = ref.read(accountsProvider);
     if (accounts.isEmpty) return;
-    setState(() => _accountTaskRunning = true);
-    try {
-      final results = await withTaskProgress(
-        context,
-        AppLocalizations.of(context)!.sync_stage_refreshing_profile,
-        () async {
-          final notifier = ref.read(accountsProvider.notifier);
-          final results = await notifier.refreshAllAccountProfiles(accounts);
-          if (mounted) await notifier.loadAccounts();
-          return results;
-        },
-      );
-
-      int successCount = results.where((r) => r.success).length;
-      int failureCount = results.length - successCount;
-      String summary = 'Refresh complete: $successCount succeeded';
-      bool hasFailures = failureCount > 0;
-
-      if (hasFailures) {
-        summary += ', $failureCount failed.';
-        for (var r in results.where((r) => !r.success)) {
-          logger.e("Refresh failed for ${r.accountId}: ${r.error}");
-        }
-      }
-
-      if (mounted) {
-        scaffoldMessenger.showSnackBar(
-          SnackBar(
-            content: Text(
-              summary,
-              style: TextStyle(
-                color: hasFailures
-                    ? theme.colorScheme.onErrorContainer
-                    : theme.colorScheme.onSecondaryContainer,
-              ),
-            ),
-            backgroundColor: hasFailures
-                ? theme.colorScheme.errorContainer
-                : theme.colorScheme.secondaryContainer,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } catch (e, s) {
-      logger.e("Error during refresh: $e", error: e, stackTrace: s);
-      if (mounted) {
-        scaffoldMessenger.showSnackBar(
-          SnackBar(
-            content: Text('Error: $e'),
-            backgroundColor: theme.colorScheme.error,
-            behavior: SnackBarBehavior.floating,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _accountTaskRunning = false);
-    }
+    final l10n = AppLocalizations.of(context)!;
+    final notifier = ref.read(accountsProvider.notifier);
+    final results = await withTaskProgress(
+      context,
+      l10n.sync_stage_refreshing_profile,
+      () async {
+        final results = await notifier.refreshAllAccountProfiles(accounts);
+        if (mounted) await notifier.loadAccounts();
+        return results;
+      },
+    );
+    if (!mounted) return;
+    final successes = results.where((r) => r.success).length;
+    final failures = results.length - successes;
+    _notify(
+      [
+        '${l10n.refresh} · $successes / ${results.length}',
+        if (failures > 0) '${l10n.sync_stage_failed} · $failures',
+      ].join('   '),
+      failure: failures > 0,
+    );
   }
 
   @override
@@ -268,272 +166,47 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final l10n = AppLocalizations.of(context)!;
     final accounts = ref.watch(accountsProvider);
     final mediaDir = ref.watch(appSupportDirProvider).value;
-    final theme = Theme.of(context);
-
-    final bool useSideNav =
-        widget.useSideNav || MediaQuery.of(context).size.width >= 640;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.accounts),
-        actions: [
-          if (accounts.isNotEmpty)
-            IconButton(
-              icon: const Icon(Icons.refresh_rounded),
-              tooltip: 'Refresh All Profiles',
-              onPressed: _accountTaskRunning ? null : _refreshAllAccounts,
-            ),
-        ],
+    return AppPage(
+      title: l10n.accounts,
+      actions: [
+        if (accounts.isNotEmpty)
+          AppAction(
+            icon: Icons.refresh_rounded,
+            label: l10n.refresh,
+            onPressed: _busy
+                ? null
+                : () => _run(_refresh, l10n.sync_stage_failed),
+          ),
+      ],
+      primaryAction: AppAction(
+        icon: Icons.add_rounded,
+        label: l10n.new_account,
+        onPressed: _busy
+            ? null
+            : () => _run(_addAccount, l10n.browser_login_error),
       ),
       body: accounts.isEmpty
-          ? Center(
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.no_accounts_outlined,
-                    size: 64,
-                    color: theme.colorScheme.outlineVariant,
-                  ),
-                  const SizedBox(height: 16),
-                  Text(
-                    l10n.no_accounts_added,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
+          ? AppEmptyState(
+              icon: Icons.no_accounts_outlined,
+              title: l10n.no_accounts_added,
+            ).centered()
+          : AccountList(
+              accounts: accounts,
+              mediaDir: mediaDir,
+              useSideNav: widget.useSideNav,
+              onEdit: _busy
+                  ? null
+                  : (account) => _run(
+                      () => _editCookie(account),
+                      l10n.browser_login_error,
                     ),
-                  ),
-                ],
-              ),
-            )
-          : LayoutBuilder(
-              builder: (context, constraints) {
-                final width = constraints.maxWidth;
-                int crossAxisCount;
-                if (!useSideNav) {
-                  crossAxisCount = 1;
-                } else {
-                  crossAxisCount = (width ~/ 320).clamp(2, 4);
-                }
-
-                return GridView.builder(
-                  padding: EdgeInsets.fromLTRB(
-                    16,
-                    16,
-                    16,
-                    TabBarInsets.listBottom(
-                      context,
-                      standard: 100,
-                      clearance: 88,
+              onDelete: _busy
+                  ? null
+                  : (account) => _run(
+                      () => _delete(account),
+                      '${l10n.save_error}${l10n.accounts}',
                     ),
-                  ),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: crossAxisCount,
-                    mainAxisExtent: 160,
-                    mainAxisSpacing: 12,
-                    crossAxisSpacing: 12,
-                  ),
-                  itemCount: accounts.length,
-                  itemBuilder: (context, index) {
-                    final account = accounts[index];
-                    return _AccountCard(
-                      account: account,
-                      mediaDir: mediaDir,
-                      onViewCookie: () => _showCookieDialog(account),
-                      onDelete: () => _confirmAndDelete(account),
-                    );
-                  },
-                );
-              },
             ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _accountTaskRunning
-            ? null
-            : () => _navigateAndAddAccount(context),
-        tooltip: l10n.new_account,
-        shape: const CircleBorder(),
-        child: const Icon(Icons.add_rounded),
-      ),
-    );
-  }
-
-  void _showCookieDialog(Account account) {
-    final l10n = AppLocalizations.of(context)!;
-    final controller = TextEditingController(text: account.cookie);
-
-    showDialog(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.cookie),
-        content: TextField(
-          controller: controller,
-          minLines: 4,
-          maxLines: 8,
-          autocorrect: false,
-          enableSuggestions: false,
-          smartDashesType: SmartDashesType.disabled,
-          smartQuotesType: SmartQuotesType.disabled,
-          style: AppType.caption.copyWith(
-            fontFamily: 'monospace',
-            fontFamilyFallback: AppTheme.monospaceFallback,
-          ),
-          decoration: InputDecoration(
-            border: const OutlineInputBorder(),
-            hintText: 'auth_token=...; twid=u%3D...',
-            helperText: account.cookie.isEmpty
-                ? l10n.restored_account_cookie_required
-                : null,
-          ),
-        ),
-        actions: [
-          if (account.cookie.isNotEmpty)
-            TextButton.icon(
-              icon: const Icon(Icons.copy, size: 18),
-              label: Text(l10n.copy),
-              onPressed: () =>
-                  Clipboard.setData(ClipboardData(text: controller.text)),
-            ),
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            onPressed: () async {
-              final cookie = controller.text.trim();
-              if (cookie.isEmpty) return;
-              try {
-                await ref
-                    .read(accountsProvider.notifier)
-                    .updateAccountCookie(account.id, cookie);
-                if (dialogContext.mounted) Navigator.pop(dialogContext);
-              } catch (error) {
-                if (mounted) {
-                  ScaffoldMessenger.of(
-                    context,
-                  ).showSnackBar(SnackBar(content: Text('$error')));
-                }
-              }
-            },
-            child: Text(l10n.ok),
-          ),
-        ],
-      ),
-    ).whenComplete(controller.dispose);
-  }
-}
-
-class _AccountCard extends StatelessWidget {
-  final Account account;
-  final String? mediaDir;
-  final VoidCallback onViewCookie;
-  final VoidCallback onDelete;
-
-  const _AccountCard({
-    required this.account,
-    required this.mediaDir,
-    required this.onViewCookie,
-    required this.onDelete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final l10n = AppLocalizations.of(context)!;
-
-    return Card(
-      elevation: 0,
-      color: theme.colorScheme.surfaceContainer,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
-        ),
-      ),
-      margin: EdgeInsets.zero,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: Column(
-            children: [
-              Expanded(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    UserAvatar(
-                      avatarUrl: account.avatarUrl,
-                      avatarLocalPath: account.avatarLocalPath,
-                      mediaDir: mediaDir,
-                      radius: 28,
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            account.name ?? 'Unknown',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              fontWeight: FontWeight.bold,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                          Text(
-                            "@${account.screenName ?? account.id}",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.primary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                          const Spacer(),
-                          Text(
-                            "ID: ${account.id}",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.outline,
-                              fontFamily: 'monospace',
-                              fontFamilyFallback: AppTheme.monospaceFallback,
-                              letterSpacing: 0,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  IconButton.filledTonal(
-                    onPressed: onViewCookie,
-                    tooltip: l10n.cookie,
-                    iconSize: 20,
-                    icon: const Icon(Icons.edit_outlined),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    onPressed: onDelete,
-                    tooltip: l10n.delete,
-                    iconSize: 20,
-                    style: IconButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
-                      backgroundColor: theme.colorScheme.errorContainer
-                          .withValues(alpha: 0.3),
-                    ),
-                    icon: const Icon(Icons.delete_outline),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

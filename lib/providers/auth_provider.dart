@@ -14,161 +14,146 @@ class RefreshResult {
 }
 
 class ActiveAccountState {
+  const ActiveAccountState.loading() : this._(null, false, false);
+  const ActiveAccountState.failed() : this._(null, false, true);
+  const ActiveAccountState.ready(Account? account)
+    : this._(account, true, false);
+  const ActiveAccountState._(this.account, this.isInitialized, this.loadFailed);
+
   final Account? account;
   final bool isInitialized;
-
-  const ActiveAccountState({this.account, this.isInitialized = false});
-
-  ActiveAccountState copyWith({
-    Account? account,
-    bool? isInitialized,
-    bool clearAccount = false,
-  }) {
-    return ActiveAccountState(
-      account: clearAccount ? null : (account ?? this.account),
-      isInitialized: isInitialized ?? this.isInitialized,
-    );
-  }
+  final bool loadFailed;
 }
 
 final accountsProvider = StateNotifierProvider<AccountsNotifier, List<Account>>(
-  (ref) {
-    return AccountsNotifier(ref);
-  },
+  AccountsNotifier.new,
 );
 
 class ActiveAccountNotifier extends StateNotifier<ActiveAccountState> {
-  final Ref _ref;
-  late final SecureStorageService _storageService;
+  ActiveAccountNotifier(Ref ref)
+    : _storage = ref.read(secureStorageServiceProvider),
+      super(const ActiveAccountState.loading());
 
-  ActiveAccountNotifier(this._ref) : super(const ActiveAccountState()) {
-    _storageService = _ref.read(secureStorageServiceProvider);
+  final SecureStorageService _storage;
+  final _writes = Lock();
+
+  void _initialLoadFailed() {
+    if (!state.isInitialized) state = const ActiveAccountState.failed();
   }
 
-  /// 初始化状态：当 accounts 加载完成后被调用
-  void initializeState(List<Account> accounts, String? activeId) {
-    if (state.isInitialized) {
-      logger.i("ActiveAccountNotifier: Already initialized.");
+  Future<void> setActive(Account? account) {
+    state = ActiveAccountState.ready(account);
+    // Keep keychain writes in selection order, including a subsequent clear.
+    return _writes.run(
+      () => account == null
+          ? _storage.deleteActiveAccountId()
+          : _storage.saveActiveAccountId(account.id),
+    );
+  }
+
+  Future<void> _reconcile(
+    List<Account> accounts, {
+    String? storedId,
+    required bool wasEmpty,
+    bool afterRestore = false,
+  }) async {
+    // A deliberate clear survives a profile refresh. Adding the first
+    // account or restoring a database starts a new selection.
+    if (!afterRestore &&
+        state.isInitialized &&
+        state.account == null &&
+        !wasEmpty) {
       return;
     }
-
-    logger.i(
-      "ActiveAccountNotifier: Initializing with ${accounts.length} accounts and activeId: $activeId",
-    );
-
-    if (activeId != null && accounts.isNotEmpty) {
-      try {
-        final initialAccount = accounts.firstWhere((acc) => acc.id == activeId);
-        state = state.copyWith(account: initialAccount, isInitialized: true);
-      } catch (e) {
-        logger.w(
-          "ActiveAccountNotifier: Stored active ID not found. Resetting.",
-        );
-        _resetToFirst(accounts);
-      }
-    } else if (accounts.isNotEmpty) {
-      _resetToFirst(accounts);
-    } else {
-      // 关键点：即使没有账户，也要标记为已初始化，这会触发 UI 刷新
-      state = state.copyWith(clearAccount: true, isInitialized: true);
-    }
-  }
-
-  void _resetToFirst(List<Account> accounts) {
-    final first = accounts.isNotEmpty ? accounts.first : null;
-    state = state.copyWith(account: first, isInitialized: true);
-    if (first != null) {
-      _storageService.saveActiveAccountId(first.id);
-    }
-  }
-
-  Future<void> setActive(Account? account) async {
-    state = state.copyWith(account: account, isInitialized: true);
-    if (account != null) {
-      await _storageService.saveActiveAccountId(account.id);
-    } else {
-      await _storageService.deleteActiveAccountId();
-    }
-  }
-
-  /// 当账号列表发生变化（如删除账号）时同步更新
-  void updateFromList(List<Account> newList) {
-    if (!state.isInitialized) return;
-
-    final currentAccount = state.account;
-    if (currentAccount != null) {
-      final exists = newList.any((acc) => acc.id == currentAccount.id);
-      if (!exists) {
-        _resetToFirst(newList);
-      } else {
-        // 更新账户实例以保持数据同步
-        final updated = newList.firstWhere(
-          (acc) => acc.id == currentAccount.id,
-        );
-        if (updated != currentAccount) {
-          state = state.copyWith(account: updated);
-        }
-      }
-    } else if (newList.isNotEmpty) {
-      _resetToFirst(newList);
+    final id = state.isInitialized ? state.account?.id : storedId;
+    final selected = afterRestore
+        ? accounts.firstOrNull
+        : accounts.where((account) => account.id == id).firstOrNull ??
+              accounts.firstOrNull;
+    if (afterRestore || selected?.id != id) {
+      await setActive(selected);
+    } else if (!state.isInitialized || !identical(state.account, selected)) {
+      state = ActiveAccountState.ready(selected);
     }
   }
 }
 
-/// 核心状态 Provider
 final activeAccountStateProvider =
     StateNotifierProvider<ActiveAccountNotifier, ActiveAccountState>((ref) {
-      final notifier = ActiveAccountNotifier(ref);
-      // 监听账号列表变化
-      ref.listen(accountsProvider, (prev, next) {
-        notifier.updateFromList(next);
-      });
-      return notifier;
+      // Reading the selection alone must start the initial list load.
+      ref.read(accountsProvider.notifier);
+      return ActiveAccountNotifier(ref);
     });
 
-/// 兼容层：保持 activeAccountProvider 返回 Account?
-/// 这样你的 home_widgets.dart 和其他地方不需要大规模改动
 final activeAccountProvider = Provider<Account?>((ref) {
   return ref.watch(activeAccountStateProvider).account;
 });
 
 class AccountsNotifier extends StateNotifier<List<Account>> {
   final Ref _ref;
-  late final SecureStorageService _storageService;
-  late final AccountRepository _accountRepository;
+  final AccountRepository _accountRepository;
+  int _revision = 0;
 
-  AccountsNotifier(this._ref) : super([]) {
-    _storageService = _ref.read(secureStorageServiceProvider);
-    _accountRepository = _ref.read(accountRepositoryProvider);
+  AccountsNotifier(this._ref)
+    : _accountRepository = _ref.read(accountRepositoryProvider),
+      super([]) {
     loadAccounts();
   }
 
-  Future<void> loadAccounts() async {
-    List<Account> loadedAccounts = [];
-    String? storedActiveId;
+  Future<void> loadAccounts() => _loadAccounts();
 
+  Future<void> _loadAccounts({bool afterRestore = false}) async {
+    final revision = ++_revision;
+    final List<Account> accounts;
+    String? storedId;
     try {
-      loadedAccounts = await _accountRepository.getAllAccounts();
-      storedActiveId = await _storageService.readActiveAccountId();
-    } catch (e) {
-      logger.e("AccountsNotifier: Error loading accounts: $e");
+      accounts = await _accountRepository.getAllAccounts();
+    } catch (error) {
+      _readFailed(revision, error);
+      return;
     }
+    if (!mounted || revision != _revision) return;
+    if (!afterRestore && !_ref.read(activeAccountStateProvider).isInitialized) {
+      final storage = _ref.read(secureStorageServiceProvider);
+      try {
+        storedId = await storage.readActiveAccountId();
+      } catch (error) {
+        _readFailed(revision, error);
+        return;
+      }
+      if (!mounted || revision != _revision) return;
+    }
+    await _publish(accounts, storedId: storedId, afterRestore: afterRestore);
+  }
 
-    state = loadedAccounts;
+  // Preserve an existing selection on transient read failures. A cold start
+  // needs a retry action instead of an endless loading indicator.
+  void _readFailed(int revision, Object error) {
+    if (!mounted || revision != _revision) return;
+    logger.e('Could not load accounts or selection (${error.runtimeType}).');
+    _ref.read(activeAccountStateProvider.notifier)._initialLoadFailed();
+  }
 
-    // 调用初始化逻辑
-    _ref
+  Future<void> _publish(
+    List<Account> accounts, {
+    String? storedId,
+    bool afterRestore = false,
+  }) {
+    final wasEmpty = state.isEmpty;
+    state = accounts;
+    return _ref
         .read(activeAccountStateProvider.notifier)
-        .initializeState(loadedAccounts, storedActiveId);
+        ._reconcile(
+          accounts,
+          storedId: storedId,
+          wasEmpty: wasEmpty,
+          afterRestore: afterRestore,
+        );
   }
 
   Future<void> addAccount(String cookie) async {
-    try {
-      await _accountRepository.addAccount(cookie);
-      await loadAccounts();
-    } catch (e) {
-      rethrow;
-    }
+    await _accountRepository.addAccount(cookie);
+    await loadAccounts();
   }
 
   Future<void> updateAccountCookie(String id, String cookie) async {
@@ -182,18 +167,16 @@ class AccountsNotifier extends StateNotifier<List<Account>> {
   /// Reloads restored account profiles while preserving credentials already
   /// stored on this device. Backups never include cookies, so an existing
   /// cookie is the only valid credential for a restored account.
-  Future<void> reloadAccountsAfterRestore() async {
-    await _storageService.deleteActiveAccountId();
-    await loadAccounts();
-  }
+  Future<void> reloadAccountsAfterRestore() =>
+      _loadAccounts(afterRestore: true);
 
   Future<void> removeAccount(String id) async {
-    try {
-      await _accountRepository.removeAccount(id);
-      await loadAccounts();
-    } catch (e) {
-      rethrow;
-    }
+    await _accountRepository.removeAccount(id);
+    if (!mounted) return;
+    // Commit the known deletion even if the next database read fails. An
+    // older profile refresh must not bring this account back into the UI.
+    _revision++;
+    await _publish(state.where((account) => account.id != id).toList());
   }
 
   Future<List<RefreshResult>> refreshAllAccountProfiles(

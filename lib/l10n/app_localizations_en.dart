@@ -609,6 +609,21 @@ class AppLocalizationsEn extends AppLocalizations {
   String get filters_yes => 'Yes';
 
   @override
+  String get account_status_normal => 'Normal';
+
+  @override
+  String get cookie_missing_account_id =>
+      'This cookie has no valid account ID (twid).';
+
+  @override
+  String get cookie_wrong_account =>
+      'This cookie belongs to a different account.';
+
+  @override
+  String get cookie_wrong_profile =>
+      'The returned profile does not match the account in the cookie.';
+
+  @override
   String get account_status => 'Account Status';
 
   @override

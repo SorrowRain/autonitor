@@ -604,6 +604,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get filters_yes => '是';
 
   @override
+  String get account_status_normal => '正常';
+
+  @override
+  String get cookie_missing_account_id => 'Cookie 中缺少有效的账号 ID（twid）。';
+
+  @override
+  String get cookie_wrong_account => '这份 Cookie 属于另一个账号。';
+
+  @override
+  String get cookie_wrong_profile => '返回的账号资料与 Cookie 中的账号不一致。';
+
+  @override
   String get account_status => '账号状态';
 
   @override
@@ -1863,6 +1875,18 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get filters_yes => '是';
+
+  @override
+  String get account_status_normal => '正常';
+
+  @override
+  String get cookie_missing_account_id => 'Cookie 中缺少有效的帳戶 ID（twid）。';
+
+  @override
+  String get cookie_wrong_account => '這份 Cookie 屬於另一個帳戶。';
+
+  @override
+  String get cookie_wrong_profile => '傳回的帳戶資料與 Cookie 中的帳戶不一致。';
 
   @override
   String get account_status => '帳戶狀態';

@@ -54,13 +54,13 @@ class AccountRepository {
           final id = valuePart.substring(2);
           return id.isNotEmpty ? id : null;
         } else {
-          logger.w("解析 id 失败: id value ($valuePart) 不以 'u=' 或 'u_' 开头");
+          logger.w('Unexpected account ID format.');
           return null;
         }
       }
       return null;
-    } catch (e, s) {
-      logger.e("Error parsing id from cookie", error: e, stackTrace: s);
+    } catch (_) {
+      logger.w('Could not parse the account ID.');
       return null;
     }
   }
@@ -68,7 +68,7 @@ class AccountRepository {
   Future<Account> addAccount(String cookie) async {
     final id = _parseidFromCookie(cookie);
     if (id == null) {
-      throw Exception('Unable to parse ID from Cookie');
+      throw AccountCookieError.missingId;
     }
     final account = await _fetchAndSaveAccountProfile(id, cookie);
     await _secureStorage.saveCookie(id, cookie);
@@ -81,10 +81,10 @@ class AccountRepository {
   Future<void> updateAccountCookie(String accountId, String cookie) async {
     final cookieAccountId = _parseidFromCookie(cookie);
     if (cookieAccountId == null) {
-      throw Exception('Unable to parse ID from Cookie');
+      throw AccountCookieError.missingId;
     }
     if (cookieAccountId != accountId) {
-      throw Exception('Cookie twid does not match the target account rest_id.');
+      throw AccountCookieError.wrongAccount;
     }
     await _secureStorage.saveCookie(accountId, cookie);
   }
@@ -240,9 +240,7 @@ class AccountRepository {
       // returned for that ID. Do this before writing either credentials or
       // profile rows, so a mismatched cookie cannot be persisted.
       if (twitterUser.restId != id) {
-        throw Exception(
-          'Cookie twid does not match the returned profile rest_id.',
-        );
+        throw AccountCookieError.wrongProfile;
       }
 
       // [核心修复] 3. 将标准化后的对象序列化为 JSON

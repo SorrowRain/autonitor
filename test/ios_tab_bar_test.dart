@@ -145,16 +145,18 @@ void main() {
     await host.select('accounts');
     await tester.pump(_duration);
     expect(host.tabs.selectedIndex, 2);
-    final add = find.widgetWithIcon(FloatingActionButton, Icons.add_rounded);
+    final add = find.byIcon(CupertinoIcons.plus);
     final button = tester.getRect(indicator);
-    expect(host.reservation.top - button.bottom, 84);
-    expect(button.bottom, lessThan(tester.getTopLeft(add).dy));
+    expect(host.reservation.top - button.bottom, 16);
+    expect(tester.getBottomLeft(add).dy, lessThan(100));
+    expect(tester.getTopLeft(add).dx, greaterThan(300));
+    expect(button.top, greaterThan(tester.getBottomLeft(add).dy));
     sync.status = AnalysisStatus.paused;
     await tester.pump();
     expect(
       find.descendant(
         of: indicator,
-        matching: find.byIcon(Icons.pause_rounded),
+        matching: find.byIcon(CupertinoIcons.pause_fill),
       ),
       findsOneWidget,
     );
@@ -164,7 +166,7 @@ void main() {
     await tester.pump(_duration);
     expect(
       tester.getBottomLeft(indicator).dy,
-      tester.view.physicalSize.height - 320 - 84,
+      tester.view.physicalSize.height - 320 - 16,
     );
     sync.status = AnalysisStatus.completed;
     await tester.pump();
@@ -415,7 +417,7 @@ void main() {
   );
 
   testWidgets(
-    'older iPhones keep a fixed Cupertino bar clear of the floating action and keyboard',
+    'older iPhones keep a fixed bar and show add in the account toolbar',
     (tester) async {
       final host = await _start(tester, supported: false);
       final bar = find.byType(CupertinoTabBar);
@@ -439,7 +441,7 @@ void main() {
       await tester.pump(_duration);
       expect(host.tabs.selectedIndex, 2);
       expect(
-        tester.getBottomLeft(find.byType(FloatingActionButton)).dy,
+        tester.getBottomLeft(find.byIcon(CupertinoIcons.plus)).dy,
         lessThan(tester.getTopLeft(bar).dy),
       );
       tester.view.viewInsets = const FakeViewPadding(bottom: 320);

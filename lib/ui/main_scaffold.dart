@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import '../providers/analysis_provider.dart';
 import 'components/ios_tab_bar.dart';
-import 'components/tab_bar_insets.dart';
+import 'components/app_controls.dart';
 import 'home/analysis_page.dart';
 import 'home/home_page.dart';
 import 'search_page.dart';
@@ -210,44 +210,30 @@ class _SyncIndicator extends ConsumerWidget {
         (state) => (state.isProcessing, state.status == AnalysisStatus.paused),
       ),
     );
-    final colorScheme = Theme.of(context).colorScheme;
     final l10n = AppLocalizations.of(context)!;
 
     return AnimatedPositioned(
       duration: const Duration(milliseconds: 220),
       curve: Curves.easeOutCubic,
-      right: 16,
+      right: AppMetrics.inset,
       bottom: TabBarInsets.listBottom(
         context,
-        standard: onAccountsTab ? 84 : 16,
+        standard: onAccountsTab && AppPage.usesFloatingAction
+            ? AppMetrics.stackedActionBottom
+            : AppMetrics.inset,
       ),
       child: AnimatedSwitcher(
         duration: const Duration(milliseconds: 220),
         switchInCurve: Curves.easeOutCubic,
         switchOutCurve: Curves.easeInCubic,
         child: isSyncing
-            ? FloatingActionButton(
+            ? AppProgressAction(
                 key: const ValueKey('active_sync_indicator'),
-                heroTag: 'active_sync_indicator',
-                shape: const CircleBorder(),
-                backgroundColor: colorScheme.secondaryContainer,
-                foregroundColor: colorScheme.onSecondaryContainer,
-                tooltip: l10n.run,
-                onPressed: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute(builder: (_) => const AnalysisPage()),
-                  );
-                },
-                child: isPaused
-                    ? const Icon(Icons.pause_rounded)
-                    : SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2.5,
-                          color: colorScheme.onSecondaryContainer,
-                        ),
-                      ),
+                paused: isPaused,
+                label: l10n.sync_overall_progress,
+                onPressed: () => Navigator.of(
+                  context,
+                ).push(MaterialPageRoute(builder: (_) => const AnalysisPage())),
               )
             : const SizedBox.shrink(key: ValueKey('no_sync_indicator')),
       ),

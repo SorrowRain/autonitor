@@ -811,6 +811,10 @@
   "@filters_yes": {
     "description": "Localized text for the filters_yes message."
   },
+  "account_status_normal": "Normal",
+  "cookie_missing_account_id": "This cookie has no valid account ID (twid).",
+  "cookie_wrong_account": "This cookie belongs to a different account.",
+  "cookie_wrong_profile": "The returned profile does not match the account in the cookie.",
   "account_status": "Account Status",
   "@account_status": {
     "description": "Localized text for the account_status message."

@@ -1131,6 +1131,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get scheduled_sync => 'Scheduled Sync';
 
   @override
+  String get schedule_unavailable_ios =>
+      'Automatic scheduling is unavailable on iOS. Start a sync from Home.';
+
+  @override
   String get schedule_enable => 'Enable scheduled sync';
 
   @override

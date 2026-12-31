@@ -1105,6 +1105,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get scheduled_sync => '定时同步';
 
   @override
+  String get schedule_unavailable_ios => 'iOS 暂不支持定时自动同步，请在首页手动同步。';
+
+  @override
   String get schedule_enable => '启用定时同步';
 
   @override
@@ -2362,6 +2365,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get scheduled_sync => '定時同步';
+
+  @override
+  String get schedule_unavailable_ios => 'iOS 暫不支援定時自動同步，請在首頁手動同步。';
 
   @override
   String get schedule_enable => '啟用定時同步';

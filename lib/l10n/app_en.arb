@@ -1327,6 +1327,7 @@
   "protected_locked": "Locked (Protected)",
   "protected_unlocked": "Unlocked (Public)",
   "scheduled_sync": "Scheduled Sync",
+  "schedule_unavailable_ios": "Automatic scheduling is unavailable on iOS. Start a sync from Home.",
   "schedule_enable": "Enable scheduled sync",
   "schedule_off": "Off",
   "schedule_next_run": "Next sync: {time}",

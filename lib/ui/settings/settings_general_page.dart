@@ -82,6 +82,15 @@ Widget _buildGeneralSection(
       ),
       Builder(
         builder: (ctx) {
+          // Keep existing plans, but don't offer an editor that reports
+          // a next run when the OS hasn't actually scheduled anything.
+          if (Platform.isIOS) {
+            return ListTile(
+              leading: const Icon(Icons.schedule_rounded),
+              title: Text(l10n.scheduled_sync),
+              subtitle: Text(l10n.schedule_unavailable_ios),
+            );
+          }
           final sched = ref.watch(syncScheduleProvider).valueOrNull;
           final subtitle = (sched == null || !sched.enabled)
               ? l10n.schedule_off

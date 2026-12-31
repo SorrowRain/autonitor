@@ -2160,6 +2160,12 @@ abstract class AppLocalizations {
   /// **'Scheduled Sync'**
   String get scheduled_sync;
 
+  /// No description provided for @schedule_unavailable_ios.
+  ///
+  /// In en, this message translates to:
+  /// **'Automatic scheduling is unavailable on iOS. Start a sync from Home.'**
+  String get schedule_unavailable_ios;
+
   /// No description provided for @schedule_enable.
   ///
   /// In en, this message translates to:

@@ -344,6 +344,7 @@
   "protected_locked": "锁推",
   "protected_unlocked": "解锁",
   "scheduled_sync": "定时同步",
+  "schedule_unavailable_ios": "iOS 暂不支持定时自动同步，请在首页手动同步。",
   "schedule_enable": "启用定时同步",
   "schedule_off": "已关闭",
   "schedule_next_run": "下次同步：{time}",

@@ -1,8 +1,9 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/accounts/webview_login_page.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/components/tab_bar_insets.dart';
+import 'package:autonitor/ui/components/task_progress_dialog.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -21,7 +22,7 @@ class AccountsPage extends ConsumerStatefulWidget {
 }
 
 class _AccountsPageState extends ConsumerState<AccountsPage> {
-  bool _isRefreshing = false;
+  bool _accountTaskRunning = false;
 
   Future<void> _navigateAndAddAccount(BuildContext context) async {
     final source = await _showLoginOptions(context);
@@ -36,7 +37,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         context,
         MaterialPageRoute(
           // Keep the iOS edge swipe for WKWebView's own history.
-          fullscreenDialog: Platform.isIOS,
+          fullscreenDialog: defaultTargetPlatform == TargetPlatform.iOS,
           builder: (_) => const WebViewLoginPage(),
         ),
       );
@@ -114,7 +115,8 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               textAlign: TextAlign.center,
             ),
             const SizedBox(height: 8),
-            if (Platform.isAndroid || Platform.isIOS)
+            if (defaultTargetPlatform == TargetPlatform.android ||
+                defaultTargetPlatform == TargetPlatform.iOS)
               ListTile(
                 leading: Icon(Icons.web, color: iconColor),
                 title: Text(
@@ -172,28 +174,14 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
     final theme = Theme.of(context);
 
     final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => PopScope(
-        canPop: true,
-        child: AlertDialog(
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 16),
-              Text(l10n.saving_account),
-            ],
-          ),
-        ),
-      ),
-    );
-
+    if (_accountTaskRunning) return;
+    setState(() => _accountTaskRunning = true);
     try {
-      await ref.read(accountsProvider.notifier).addAccount(cookie);
+      await withTaskProgress(
+        context,
+        l10n.saving_account,
+        () => ref.read(accountsProvider.notifier).addAccount(cookie),
+      );
       if (mounted) {
         scaffoldMessenger.showSnackBar(
           SnackBar(
@@ -220,54 +208,29 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         );
       }
     } finally {
-      if (mounted) {
-        navigator.pop();
-      }
+      if (mounted) setState(() => _accountTaskRunning = false);
     }
   }
 
   Future<void> _refreshAllAccounts() async {
-    if (_isRefreshing) return;
+    if (_accountTaskRunning) return;
 
     final theme = Theme.of(context);
     final scaffoldMessenger = ScaffoldMessenger.of(context);
-    final navigator = Navigator.of(context);
-
-    setState(() => _isRefreshing = true);
-
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (dialogContext) => const PopScope(
-        canPop: true,
-        child: AlertDialog(
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              CircularProgressIndicator(),
-              SizedBox(height: 16),
-              Text('Refreshing accounts...'),
-            ],
-          ),
-        ),
-      ),
-    );
-
+    final accounts = ref.read(accountsProvider);
+    if (accounts.isEmpty) return;
+    setState(() => _accountTaskRunning = true);
     try {
-      final accountsToRefresh = ref.read(accountsProvider);
-      if (accountsToRefresh.isEmpty) {
-        if (mounted) navigator.pop();
-        setState(() => _isRefreshing = false);
-        return;
-      }
-
-      final results = await ref
-          .read(accountsProvider.notifier)
-          .refreshAllAccountProfiles(accountsToRefresh);
-
-      if (mounted) {
-        await ref.read(accountsProvider.notifier).loadAccounts();
-      }
+      final results = await withTaskProgress(
+        context,
+        AppLocalizations.of(context)!.sync_stage_refreshing_profile,
+        () async {
+          final notifier = ref.read(accountsProvider.notifier);
+          final results = await notifier.refreshAllAccountProfiles(accounts);
+          if (mounted) await notifier.loadAccounts();
+          return results;
+        },
+      );
 
       int successCount = results.where((r) => r.success).length;
       int failureCount = results.length - successCount;
@@ -311,10 +274,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
         );
       }
     } finally {
-      if (mounted) {
-        navigator.pop();
-        setState(() => _isRefreshing = false);
-      }
+      if (mounted) setState(() => _accountTaskRunning = false);
     }
   }
 
@@ -336,7 +296,7 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
             IconButton(
               icon: const Icon(Icons.refresh_rounded),
               tooltip: 'Refresh All Profiles',
-              onPressed: _isRefreshing ? null : _refreshAllAccounts,
+              onPressed: _accountTaskRunning ? null : _refreshAllAccounts,
             ),
         ],
       ),
@@ -401,7 +361,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
               },
             ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () => _navigateAndAddAccount(context),
+        onPressed: _accountTaskRunning
+            ? null
+            : () => _navigateAndAddAccount(context),
         tooltip: l10n.new_account,
         shape: const CircleBorder(),
         child: const Icon(Icons.add_rounded),

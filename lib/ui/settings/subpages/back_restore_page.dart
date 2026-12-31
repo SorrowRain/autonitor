@@ -374,7 +374,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.backup_and_restore)),
+      appBar: _settingsBar(l10n.backup_and_restore),
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [

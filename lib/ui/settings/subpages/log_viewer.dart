@@ -12,7 +12,7 @@ class LogViewerPage extends ConsumerWidget {
     final logText = logs.join('\n');
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.view_log)),
+      appBar: _settingsBar(l10n.view_log),
       body: Column(
         children: [
           Expanded(

@@ -1,5 +1,13 @@
 part of 'settings_page.dart';
 
+void _openRequestHelp() {
+  launchUrl(
+    Uri.parse(
+      'https://github.com/MtFloveU/autonitor/wiki/HTTP-Request-Implementation',
+    ),
+  );
+}
+
 // ---------------------------------------------------------------------------
 // 辅助方法：Section Header
 // ---------------------------------------------------------------------------
@@ -98,13 +106,7 @@ class _SettingsDropdownTileState<T> extends State<_SettingsDropdownTile<T>>
           if (widget.helpText != null) ...[
             const SizedBox(width: 4),
             IconButton(
-              onPressed: () async {
-                await launchUrl(
-                  Uri.parse(
-                    'https://github.com/MtFloveU/autonitor/wiki/HTTP-Request-Implementation',
-                  ),
-                );
-              },
+              onPressed: _openRequestHelp,
               icon: Icon(Icons.help_outline, size: 20),
               color: colorScheme.primary,
               tooltip: widget.helpText,

@@ -1,147 +1,206 @@
 part of 'settings_page.dart';
 
-Widget _buildStorageSection(
+ui.AbstractSettingsSection _buildStorageSection(
   BuildContext context,
   WidgetRef ref,
   AppSettings settings,
   AppLocalizations l10n,
-  TextEditingController historyController,
-  void Function(WidgetRef, int) onLimitUpdate,
 ) {
-  final theme = Theme.of(context);
-  final colorScheme = theme.colorScheme;
-
-  return Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [
-      _buildSectionHeader(context, l10n.storage_settings),
-      SwitchListTile(
-        secondary: Icon(
-          Icons.person_outline_outlined,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        title: Text(l10n.save_avatar_history),
-        value: settings.saveAvatarHistory,
-        onChanged: (v) =>
-            ref.read(settingsProvider.notifier).updateSaveAvatarHistory(v),
-      ),
-      if (settings.saveAvatarHistory)
-        _SettingsDropdownTile<AvatarQuality>(
-          title: l10n.avatar_quality,
-          icon: Icons.high_quality,
-          currentValue: settings.avatarQuality,
-          options: {
-            AvatarQuality.high: l10n.quality_high,
-            AvatarQuality.low: l10n.quality_low,
-          },
-          onChanged: (v) {
-            if (v != null) {
-              ref.read(settingsProvider.notifier).updateAvatarQuality(v);
-            }
-          },
-        ),
-      SwitchListTile(
-        secondary: Icon(
-          Icons.image_outlined,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        title: Text(l10n.save_banner_history),
-        value: settings.saveBannerHistory,
-        onChanged: (bool newValue) {
-          ref.read(settingsProvider.notifier).updateSaveBannerHistory(newValue);
-        },
-      ),
-      _SettingsDropdownTile<MediaSaveScope>(
-        title: l10n.media_save_scope,
-        icon: Icons.group_outlined,
-        currentValue: settings.mediaSaveScope,
+  return _section(context, l10n.storage_settings, [
+    _settingsSwitch(
+      context,
+      Icons.person_outline_outlined,
+      l10n.save_avatar_history,
+      settings.saveAvatarHistory,
+      (v) => ref.read(settingsProvider.notifier).updateSaveAvatarHistory(v),
+    ),
+    if (settings.saveAvatarHistory)
+      _choice<AvatarQuality>(
+        context,
+        title: l10n.avatar_quality,
+        icon: Icons.high_quality,
+        currentValue: settings.avatarQuality,
         options: {
-          MediaSaveScope.all: l10n.media_save_all,
-          MediaSaveScope.followingOnly: l10n.media_save_following_only,
-          MediaSaveScope.mutualOnly: l10n.media_save_mutual_only,
-          MediaSaveScope.trustedCircle: l10n.media_save_trusted_circle,
+          AvatarQuality.high: l10n.quality_high,
+          AvatarQuality.low: l10n.quality_low,
         },
-        onChanged: (value) {
-          if (value != null) {
-            ref.read(settingsProvider.notifier).updateMediaSaveScope(value);
+        onChanged: (v) {
+          if (v != null) {
+            ref.read(settingsProvider.notifier).updateAvatarQuality(v);
           }
         },
       ),
-      if (settings.mediaSaveScope == MediaSaveScope.trustedCircle)
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.trusted_circle_handles_hint,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+    _settingsSwitch(
+      context,
+      Icons.image_outlined,
+      l10n.save_banner_history,
+      settings.saveBannerHistory,
+      (v) => ref.read(settingsProvider.notifier).updateSaveBannerHistory(v),
+    ),
+    _choice<MediaSaveScope>(
+      context,
+      title: l10n.media_save_scope,
+      multiline: true,
+      icon: Icons.group_outlined,
+      currentValue: settings.mediaSaveScope,
+      description: settings.mediaSaveScope == MediaSaveScope.trustedCircle
+          ? l10n.trusted_circle_handles_hint
+          : null,
+      options: {
+        MediaSaveScope.all: l10n.media_save_all,
+        MediaSaveScope.followingOnly: l10n.media_save_following_only,
+        MediaSaveScope.mutualOnly: l10n.media_save_mutual_only,
+        MediaSaveScope.trustedCircle: l10n.media_save_trusted_circle,
+      },
+      onChanged: (value) {
+        if (value != null) {
+          ref.read(settingsProvider.notifier).updateMediaSaveScope(value);
+        }
+      },
+    ),
+    if (settings.mediaSaveScope == MediaSaveScope.trustedCircle)
+      ..._trustedAccounts(context, ref, settings.trustedCircleHandles, l10n),
+  ]);
+}
+
+List<Widget> _trustedAccounts(
+  BuildContext context,
+  WidgetRef ref,
+  List<String> handles,
+  AppLocalizations l10n,
+) {
+  void remove(String handle) {
+    ref
+        .read(settingsProvider.notifier)
+        .updateTrustedCircleHandles(List.of(handles)..remove(handle));
+  }
+
+  Future<void> add() async {
+    var name = '';
+    final added = await showAdaptiveDialog<String>(
+      context: context,
+      builder: (dialog) => AlertDialog.adaptive(
+        title: Text(l10n.trusted_circle_handles),
+        content: _iosSettings
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(l10n.trusted_circle_limit_hint),
+                  const SizedBox(height: 10),
+                  ios.CupertinoTextField(
+                    autofocus: true,
+                    autocorrect: false,
+                    placeholder: '@username',
+                    onChanged: (value) => name = value,
+                    onSubmitted: (value) => Navigator.pop(dialog, value),
+                  ),
+                ],
+              )
+            : TextField(
+                autofocus: true,
+                onChanged: (value) => name = value,
+                decoration: InputDecoration(
+                  prefixText: '@',
+                  hintText: 'username',
+                  helperText: l10n.trusted_circle_limit_hint,
                 ),
               ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                children: [
-                  for (final handle in settings.trustedCircleHandles)
-                    InputChip(
-                      label: Text('@$handle'),
-                      onDeleted: () {
-                        final next = List<String>.from(
-                          settings.trustedCircleHandles,
-                        )..remove(handle);
-                        ref
-                            .read(settingsProvider.notifier)
-                            .updateTrustedCircleHandles(next);
-                      },
-                    ),
-                  if (settings.trustedCircleHandles.length < 10)
-                    ActionChip(
-                      avatar: const Icon(Icons.add, size: 16),
-                      label: Text(l10n.trusted_circle_add_handle),
-                      onPressed: () async {
-                        final ctrl = TextEditingController();
-                        final added = await showDialog<String>(
-                          context: context,
-                          builder: (ctx) => AlertDialog(
-                            title: Text(l10n.trusted_circle_handles),
-                            content: TextField(
-                              controller: ctrl,
-                              autofocus: true,
-                              decoration: InputDecoration(
-                                prefixText: '@',
-                                hintText: 'username',
-                                helperText: l10n.trusted_circle_limit_hint,
-                              ),
-                            ),
-                            actions: [
-                              TextButton(
-                                onPressed: () => Navigator.pop(ctx),
-                                child: Text(l10n.cancel),
-                              ),
-                              FilledButton(
-                                onPressed: () => Navigator.pop(ctx, ctrl.text),
-                                child: Text(l10n.save),
-                              ),
-                            ],
-                          ),
-                        );
-                        if (added != null && added.trim().isNotEmpty) {
-                          ref
-                              .read(settingsProvider.notifier)
-                              .updateTrustedCircleHandles([
-                                ...settings.trustedCircleHandles,
-                                added,
-                              ]);
-                        }
-                      },
-                    ),
-                ],
-              ),
-            ],
+        actions: [
+          if (_iosSettings) ...[
+            ios.CupertinoDialogAction(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(l10n.cancel),
+            ),
+            ios.CupertinoDialogAction(
+              isDefaultAction: true,
+              onPressed: () => Navigator.pop(dialog, name),
+              child: Text(l10n.save),
+            ),
+          ] else ...[
+            TextButton(
+              onPressed: () => Navigator.pop(dialog),
+              child: Text(l10n.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(dialog, name),
+              child: Text(l10n.save),
+            ),
+          ],
+        ],
+      ),
+    );
+    if (context.mounted && added != null && added.trim().isNotEmpty) {
+      ref.read(settingsProvider.notifier).updateTrustedCircleHandles([
+        ...handles,
+        added,
+      ]);
+    }
+  }
+
+  if (_iosSettings) {
+    return [
+      for (final handle in handles)
+        ui.SettingsTile(
+          title: Text('@$handle'),
+          trailing: ios.CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => remove(handle),
+            child: Icon(
+              ios.CupertinoIcons.minus_circle_fill,
+              color: ios.CupertinoColors.systemRed,
+              semanticLabel: '${l10n.delete} @$handle',
+            ),
           ),
         ),
-    ],
-  );
+      if (handles.length < 10)
+        ui.SettingsTile(
+          title: Text(
+            l10n.trusted_circle_add_handle,
+            style: TextStyle(
+              color: ios.CupertinoTheme.of(context).primaryColor,
+            ),
+          ),
+          leading: const Icon(
+            ios.CupertinoIcons.add_circled_solid,
+            color: ios.CupertinoColors.systemGreen,
+          ),
+          onPressed: (_) => add(),
+        ),
+    ];
+  }
+  final theme = Theme.of(context);
+  return [
+    Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.trusted_circle_handles_hint,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 6,
+            children: [
+              for (final handle in handles)
+                InputChip(
+                  label: Text('@$handle'),
+                  onDeleted: () => remove(handle),
+                ),
+              if (handles.length < 10)
+                ActionChip(
+                  avatar: const Icon(Icons.add, size: 16),
+                  label: Text(l10n.trusted_circle_add_handle),
+                  onPressed: add,
+                ),
+            ],
+          ),
+        ],
+      ),
+    ),
+  ];
 }

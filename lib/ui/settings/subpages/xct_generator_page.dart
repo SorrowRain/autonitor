@@ -48,7 +48,7 @@ class _GeneratorPageState extends ConsumerState<GeneratorPage> {
         }
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(l10n.xclient_generator_title)),
+        appBar: _settingsBar(l10n.xclient_generator_title),
         body: Column(
           children: [
             Expanded(

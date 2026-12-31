@@ -17,9 +17,6 @@ class MainScaffold extends StatefulWidget {
 class _MainScaffoldState extends State<MainScaffold>
     with SingleTickerProviderStateMixin {
   int _selectedIndex = 0;
-  bool _canMinimize = false;
-  bool _tabBarMinimized = false;
-  double _dragDistance = 0;
   final GlobalKey<SearchPageState> _searchPageKey = GlobalKey();
   late final AnimationController _tabAnimController;
   late final Animation<double> _tabFadeAnim;
@@ -47,53 +44,6 @@ class _MainScaffoldState extends State<MainScaffold>
     super.dispose();
   }
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    _canMinimize =
-        TabBarInsets.overlaysBody(context) &&
-        MediaQuery.viewInsetsOf(context).bottom == 0 &&
-        !MediaQuery.accessibleNavigationOf(context);
-    if (!_canMinimize) {
-      _tabBarMinimized = false;
-      _dragDistance = 0;
-    }
-  }
-
-  void _setMinimized(bool minimized) {
-    _dragDistance = 0;
-    if (_tabBarMinimized != minimized) {
-      setState(() => _tabBarMinimized = minimized);
-    }
-  }
-
-  // Flutter lists don't drive UITabBarController's native scroll observer.
-  // Only send changes of state to UIKit. Ignore nested lists and bounce.
-  bool _onPageScroll(ScrollNotification event) {
-    final metrics = event.metrics;
-    if (event.depth != 0 || metrics.axisDirection != AxisDirection.down) {
-      return false;
-    }
-    if (event is ScrollStartNotification) _dragDistance = 0;
-    if (event is! ScrollUpdateNotification) return false;
-    if (metrics.extentBefore <= 0) {
-      _setMinimized(false);
-    } else if (event.dragDetails != null && !metrics.outOfRange) {
-      final delta = event.scrollDelta ?? 0;
-      if (delta == 0) return false;
-      if ((delta > 0) == _tabBarMinimized) {
-        _dragDistance = 0;
-      } else {
-        // Reveal faster than we hide, so a small reversal restores navigation.
-        _dragDistance += delta.abs();
-        if (_dragDistance >= (_tabBarMinimized ? 12 : 32)) {
-          _setMinimized(!_tabBarMinimized);
-        }
-      }
-    }
-    return false;
-  }
-
   void _onItemTapped(int index) {
     if (_selectedIndex == index) {
       if (index == 1) {
@@ -106,8 +56,6 @@ class _MainScaffoldState extends State<MainScaffold>
 
     setState(() {
       _selectedIndex = index;
-      _tabBarMinimized = false;
-      _dragDistance = 0;
     });
 
     if (MediaQuery.disableAnimationsOf(context)) {
@@ -139,15 +87,7 @@ class _MainScaffoldState extends State<MainScaffold>
           index: _selectedIndex,
           children: [
             for (final (index, page) in pages.indexed)
-              HeroMode(
-                enabled: index == _selectedIndex,
-                child: NotificationListener<ScrollNotification>(
-                  onNotification: _canMinimize && index == _selectedIndex
-                      ? _onPageScroll
-                      : null,
-                  child: page,
-                ),
-              ),
+              HeroMode(enabled: index == _selectedIndex, child: page),
           ],
         ),
       ),
@@ -210,17 +150,12 @@ class _MainScaffoldState extends State<MainScaffold>
       bottomNavigationBar: useSideNav
           ? null
           : useIosTabBar
-          ? Offstage(
-              offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
-              child: IosTabBar(
-                selectedIndex: _selectedIndex,
-                onTap: _onItemTapped,
-                minimized: _tabBarMinimized,
-                onExpand: () => _setMinimized(false),
-                titles: [l10n.home, l10n.search, l10n.accounts, l10n.settings],
-                brightness: theme.brightness,
-                tint: theme.colorScheme.primary,
-              ),
+          ? IosTabBar(
+              selectedIndex: _selectedIndex,
+              onTap: _onItemTapped,
+              titles: [l10n.home, l10n.search, l10n.accounts, l10n.settings],
+              brightness: theme.brightness,
+              tint: theme.colorScheme.primary,
             )
           : NavigationBar(
               selectedIndex: _selectedIndex,

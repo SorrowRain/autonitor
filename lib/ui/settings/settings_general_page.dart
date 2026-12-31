@@ -84,7 +84,7 @@ Widget _buildGeneralSection(
         builder: (ctx) {
           // Keep existing plans, but don't offer an editor that reports
           // a next run when the OS hasn't actually scheduled anything.
-          if (Platform.isIOS) {
+          if (defaultTargetPlatform == TargetPlatform.iOS) {
             return ListTile(
               leading: const Icon(Icons.schedule_rounded),
               title: Text(l10n.scheduled_sync),

@@ -11,8 +11,6 @@ class IosTabBar extends StatefulWidget {
     super.key,
     required this.selectedIndex,
     required this.onTap,
-    required this.minimized,
-    required this.onExpand,
     required this.titles,
     required this.brightness,
     required this.tint,
@@ -20,8 +18,6 @@ class IosTabBar extends StatefulWidget {
 
   final int selectedIndex;
   final ValueChanged<int> onTap;
-  final bool minimized;
-  final VoidCallback onExpand;
   final List<String> titles;
   final Brightness brightness;
   final Color tint;
@@ -30,10 +26,13 @@ class IosTabBar extends StatefulWidget {
   State<IosTabBar> createState() => _IosTabBarState();
 }
 
+// The platform view stays full-width until UIKit finishes minimizing the bar.
+enum _BarMode { expanded, minimizing, compact }
+
 class _IosTabBarState extends State<IosTabBar> {
   static const _viewType = 'com.nl8526.autonitor/ios_tab_bar';
   static const _barHeight = 64.0;
-  static const _buttonInset = 20.0;
+  static const _compactWidth = 104.0;
   static const _tabs = [
     (
       id: 'home',
@@ -63,12 +62,74 @@ class _IosTabBarState extends State<IosTabBar> {
 
   bool _supported = false;
   MethodChannel? _channel;
-  bool _compactFrame = false;
+  ScrollNotificationObserverState? _observer;
+  _BarMode _mode = _BarMode.expanded;
+  double _dragDistance = 0;
+
+  bool get _minimized => _mode != _BarMode.expanded;
 
   @override
   void initState() {
     super.initState();
     unawaited(_checkSupport());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _observeScrolling();
+  }
+
+  // The enclosing Scaffold already observes its body's scroll notifications.
+  // Only the native bar needs them. No page rebuilds are needed for scrolling.
+  void _observeScrolling() {
+    final enabled =
+        _channel != null &&
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
+        !MediaQuery.accessibleNavigationOf(context) &&
+        ModalRoute.isCurrentOf(context) != false;
+    final next = enabled ? ScrollNotificationObserver.maybeOf(context) : null;
+    if (next == _observer) return;
+    _observer?.removeListener(_onScroll);
+    _observer = next;
+    next?.addListener(_onScroll);
+    if (!enabled) _setMinimized(false);
+  }
+
+  void _onScroll(ScrollNotification event) {
+    final metrics = event.metrics;
+    if (event.depth != 0 || metrics.axisDirection != AxisDirection.down) return;
+    if (event is ScrollStartNotification && event.dragDetails != null) {
+      _dragDistance = 0;
+    }
+    if (event is! ScrollUpdateNotification || event.scrollDelta == null) return;
+
+    final atStart = metrics.extentBefore <= 0;
+    if (!atStart && (event.dragDetails == null || metrics.outOfRange)) return;
+    // A drag or ballistic scroll can outlive a switch to another tab.
+    final origin = event.context;
+    if (origin == null || !origin.mounted || !Visibility.of(origin)) return;
+    if (atStart) {
+      _setMinimized(false);
+      return;
+    }
+    final delta = event.scrollDelta!;
+    if (delta == 0) return;
+    if ((delta > 0) == _minimized) {
+      _dragDistance = 0;
+      return;
+    }
+    // Reveal faster than we hide, so a small reversal restores navigation.
+    _dragDistance += delta.abs();
+    if (_dragDistance >= (_minimized ? 12 : 32)) _setMinimized(!_minimized);
+  }
+
+  void _setMinimized(bool minimized) {
+    _dragDistance = 0;
+    final channel = _channel;
+    if (channel == null || minimized == _minimized) return;
+    setState(() => _mode = minimized ? _BarMode.minimizing : _BarMode.expanded);
+    unawaited(_update(channel));
   }
 
   Future<void> _checkSupport() async {
@@ -95,32 +156,28 @@ class _IosTabBarState extends State<IosTabBar> {
         },
     ],
     'selected': _tabs[widget.selectedIndex].id,
-    'minimized': widget.minimized,
-    'buttonInset': _buttonInset,
-    'buttonSize': _barHeight,
+    'minimized': _minimized,
+    'compactWidth': _compactWidth,
     'expandHint': MaterialLocalizations.of(context).collapsedIconTapHint,
     'dark': widget.brightness == Brightness.dark,
     'tint': widget.tint.toARGB32(),
   };
 
   void _onCreated(int id) {
+    if (!mounted) return;
     final channel = MethodChannel('$_viewType/$id');
     channel.setMethodCallHandler(_onMethodCall);
-    setState(() {
-      _channel = channel;
-      _compactFrame = widget.minimized;
-    });
+    setState(() => _channel = channel);
+    _observeScrolling();
     // Flutter may have changed the selection or locale while UIKit was creating the view.
     unawaited(_update(channel));
   }
 
   Future<void> _onMethodCall(MethodCall call) async {
-    if (!mounted) return;
+    if (!mounted || _channel == null) return;
     if (call.method == 'didMinimize') {
-      // Keep the full width for the exit animation, then release the list's
-      // hit area to the right of the button, including vertical drags.
-      if (widget.minimized && !_compactFrame) {
-        setState(() => _compactFrame = true);
+      if (_mode == _BarMode.minimizing) {
+        setState(() => _mode = _BarMode.compact);
       }
       return;
     }
@@ -131,7 +188,7 @@ class _IosTabBarState extends State<IosTabBar> {
       case 'select':
         final index = _tabs.indexWhere((tab) => tab.id == call.arguments);
         if (index < 0) return;
-        if (!interactive || widget.minimized) {
+        if (!interactive || _minimized) {
           // Ignore taps arriving after a push or keyboard transition and
           // restore the item that Flutter still considers selected.
           final channel = _channel;
@@ -140,7 +197,7 @@ class _IosTabBarState extends State<IosTabBar> {
         }
         widget.onTap(index);
       case 'expand':
-        if (interactive && widget.minimized) widget.onExpand();
+        if (interactive) _setMinimized(false);
       default:
         throw MissingPluginException();
     }
@@ -149,11 +206,13 @@ class _IosTabBarState extends State<IosTabBar> {
   @override
   void didUpdateWidget(IosTabBar oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.minimized) _compactFrame = false;
+    if (widget.selectedIndex != oldWidget.selectedIndex) {
+      _mode = _BarMode.expanded;
+      _dragDistance = 0;
+    }
     final channel = _channel;
     if (channel != null &&
         (widget.selectedIndex != oldWidget.selectedIndex ||
-            widget.minimized != oldWidget.minimized ||
             !listEquals(widget.titles, oldWidget.titles) ||
             widget.brightness != oldWidget.brightness ||
             widget.tint != oldWidget.tint)) {
@@ -173,6 +232,8 @@ class _IosTabBarState extends State<IosTabBar> {
     }
     if (!mounted || _channel != channel) return;
     channel.setMethodCallHandler(null);
+    _observer?.removeListener(_onScroll);
+    _observer = null;
     setState(() {
       _supported = false;
       _channel = null;
@@ -181,6 +242,7 @@ class _IosTabBarState extends State<IosTabBar> {
 
   @override
   void dispose() {
+    _observer?.removeListener(_onScroll);
     _channel?.setMethodCallHandler(null);
     super.dispose();
   }
@@ -191,44 +253,47 @@ class _IosTabBarState extends State<IosTabBar> {
     // nothing behind the native view once ready, so it samples the page below.
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
     final native = _channel != null;
-    final compact = native && _compactFrame;
-    // UIKit includes a bottom margin even when its frame ends above the
-    // home indicator. Extend the expanded bar all the way to the screen edge.
+    final compact = _mode == _BarMode.compact;
+    // UIKit lays out its own bottom margin. Both states extend to the screen
+    // edge, so minimizing never changes the bar's height or the list insets.
     final bottom = native && safeBottom < 20 ? 20.0 : safeBottom;
-    return SizedBox(
-      height: (native ? _barHeight : 50) + bottom,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          if (!native)
-            CupertinoTabBar(
-              currentIndex: widget.selectedIndex,
-              onTap: widget.onTap,
-              activeColor: widget.tint,
-              iconSize: 26,
-              items: [
-                for (final (i, tab) in _tabs.indexed)
-                  BottomNavigationBarItem(
-                    icon: Icon(tab.fallback),
-                    label: widget.titles[i],
-                  ),
-              ],
-            ),
-          if (_supported)
-            Positioned(
-              top: 0,
-              bottom: compact ? bottom : 0,
-              left: compact ? _buttonInset : 0,
-              right: compact ? null : 0,
-              width: compact ? _barHeight : null,
-              child: UiKitView(
-                viewType: _viewType,
-                creationParamsCodec: const StandardMessageCodec(),
-                creationParams: _configuration,
-                onPlatformViewCreated: _onCreated,
+    return Offstage(
+      offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
+      child: SizedBox(
+        height: (native ? _barHeight : 50) + bottom,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (!native)
+              CupertinoTabBar(
+                currentIndex: widget.selectedIndex,
+                onTap: widget.onTap,
+                activeColor: widget.tint,
+                iconSize: 26,
+                items: [
+                  for (final (i, tab) in _tabs.indexed)
+                    BottomNavigationBarItem(
+                      icon: Icon(tab.fallback),
+                      label: widget.titles[i],
+                    ),
+                ],
               ),
-            ),
-        ],
+            if (_supported)
+              Positioned(
+                top: 0,
+                bottom: 0,
+                left: 0,
+                right: compact ? null : 0,
+                width: compact ? _compactWidth : null,
+                child: UiKitView(
+                  viewType: _viewType,
+                  creationParamsCodec: const StandardMessageCodec(),
+                  creationParams: _configuration,
+                  onPlatformViewCreated: _onCreated,
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }

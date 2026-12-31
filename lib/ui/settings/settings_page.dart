@@ -5,6 +5,7 @@ import 'package:autonitor/models/graphql_operation.dart';
 import 'package:autonitor/providers/x_client_transaction_provider.dart';
 import 'package:autonitor/theme/app_theme.dart';
 import 'package:autonitor/ui/components/tab_bar_insets.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';

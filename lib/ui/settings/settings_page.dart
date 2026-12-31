@@ -1,14 +1,14 @@
 import 'dart:io';
 
-import 'package:cupertino_ui/cupertino_ui.dart' as ios;
-import 'package:settings_ui/settings_ui.dart' as ui;
-
 import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/models/graphql_operation.dart';
 import 'package:autonitor/providers/x_client_transaction_provider.dart';
 import 'package:autonitor/theme/app_theme.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/components/tab_bar_insets.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:autonitor/ui/components/app_navigation.dart';
+import 'package:autonitor/ui/components/app_dialog.dart';
+import 'package:autonitor/ui/components/preferences/preferences.dart' as prefs;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -32,7 +32,6 @@ import 'subpages/scheduled_sync_page.dart';
 
 // 引入拆分后的各个部分
 part 'settings_widget.dart';
-part 'settings_adaptive.dart';
 part 'settings_general_page.dart';
 part 'settings_logs_page.dart';
 part 'settings_network_page.dart';
@@ -132,14 +131,14 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
 
           // 4. Logs / Search Section
           _buildLogsSection(context, l10n, _openLogPage),
-          _section(context, l10n.others, [
-            _settingsLink(
+          prefs.section(context, l10n.others, [
+            prefs.link(
               context,
               Icons.settings_backup_restore_outlined,
               l10n.backup_and_restore,
               _openBackupRestorePage,
             ),
-            _settingsLink(
+            prefs.link(
               context,
               Icons.info_outline,
               l10n.about,
@@ -151,22 +150,17 @@ class _SettingsPageState extends ConsumerState<SettingsPage> {
             ),
           ]),
         ];
-        final padding = EdgeInsets.only(
-          // Keep the last disclosure indicator clear of the floating sync action.
+        return prefs.list(
+          sections,
           bottom: TabBarInsets.listBottom(
             context,
-            standard: _iosSettings ? 56 : 24,
+            standard: AppUi.isIOS
+                ? AppMetrics.actionClearance
+                : AppMetrics.sectionGap,
           ),
         );
-        return _iosSettings
-            ? ui.SettingsList(sections: sections, contentPadding: padding)
-            : ListView(padding: padding, children: sections);
       },
     );
-    if (_iosSettings) return _iosSettingsPage(l10n.settings, body);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.settings)),
-      body: body,
-    );
+    return AppNavigation.groupedPage(l10n.settings, body);
   }
 }

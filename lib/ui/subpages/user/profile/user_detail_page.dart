@@ -21,6 +21,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:autonitor/providers/history_provider.dart';
 import 'package:autonitor/providers/search_provider.dart';
 import 'package:autonitor/theme/app_theme.dart';
+import 'package:autonitor/theme/app_ui.dart';
 part 'user_detail_page_utils.dart';
 part 'user_detail_page_logic.dart';
 part 'user_detail_page_header_widgets.dart';

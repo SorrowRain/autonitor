@@ -1,11 +1,11 @@
 part of 'settings_page.dart';
 
-ui.AbstractSettingsSection _buildLogsSection(
+prefs.Section _buildLogsSection(
   BuildContext context,
   AppLocalizations l10n,
   VoidCallback onLogTap,
 ) {
-  return _section(context, l10n.log, [
-    _settingsLink(context, Icons.view_list_outlined, l10n.view_log, onLogTap),
+  return prefs.section(context, l10n.log, [
+    prefs.link(context, Icons.view_list_outlined, l10n.view_log, onLogTap),
   ]);
 }

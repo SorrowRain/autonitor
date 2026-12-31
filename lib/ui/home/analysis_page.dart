@@ -8,6 +8,7 @@ import 'package:autonitor/providers/report_providers.dart';
 import 'package:autonitor/models/sync_progress.dart';
 import 'package:autonitor/models/app_settings.dart';
 import 'package:autonitor/theme/app_theme.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import '../../l10n/app_localizations.dart';
 
 enum _StageState { pending, active, complete }
@@ -417,10 +418,9 @@ class _AnalysisPageState extends ConsumerState<AnalysisPage> {
                     padding: const EdgeInsets.symmetric(vertical: 7),
                     child: SelectableText(
                       logs[logs.length - 1 - index],
-                      style: const TextStyle(
+                      style: AppType.captionSmall.copyWith(
                         fontFamily: 'monospace',
                         fontFamilyFallback: AppTheme.monospaceFallback,
-                        fontSize: 11,
                       ),
                     ),
                   ),

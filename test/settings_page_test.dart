@@ -1,5 +1,7 @@
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/services/settings_service.dart';
+import 'package:autonitor/theme/app_theme.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/settings/settings_page.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show
@@ -9,6 +11,7 @@ import 'package:cupertino_ui/cupertino_ui.dart'
         CupertinoPageRoute,
         CupertinoTextField,
         CupertinoTextFormFieldRow;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,6 +23,9 @@ final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 Future<AppLocalizations> _openSettings(
   WidgetTester tester, {
   double width = 390,
+  Locale locale = const Locale('en'),
+  double scale = 1,
+  Brightness brightness = Brightness.light,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view
@@ -27,12 +33,21 @@ Future<AppLocalizations> _openSettings(
     ..physicalSize = Size(width, 844);
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
-    const ProviderScope(
+    ProviderScope(
       child: MaterialApp(
-        locale: Locale('en'),
+        locale: locale,
+        theme: AppTheme.buildTheme(
+          ColorScheme.fromSeed(seedColor: Colors.blue, brightness: brightness),
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: SettingsPage(),
+        home: const SettingsPage(),
       ),
     ),
   );
@@ -55,6 +70,87 @@ Future<void> _scrollTo(WidgetTester tester, Finder target) async {
 }
 
 void main() {
+  for (final width in [390.0, 320.0]) {
+    testWidgets('iOS renders the settings type hierarchy at width $width', (
+      tester,
+    ) async {
+      final l10n = await _openSettings(tester, width: width);
+
+      double expectType(String label, TextStyle role, {String? row}) {
+        final text = find.text(label, findRichText: true);
+        final target = row == null
+            ? text
+            : find.descendant(
+                of: find.widgetWithText(SettingsTile, row),
+                matching: text,
+              );
+        final style = tester.renderObject<RenderParagraph>(target).text.style!;
+        final reason = row == null ? label : '$row / $label';
+        expect(style.fontSize, role.fontSize, reason: reason);
+        if (role.fontWeight case final weight?) {
+          expect(style.fontWeight ?? FontWeight.normal, weight, reason: reason);
+        }
+        return style.fontSize!;
+      }
+
+      final navigation = expectType(l10n.settings, AppType.navigationTitle);
+      final section = expectType(l10n.general, AppType.section);
+      final footnote = expectType(
+        l10n.schedule_unavailable_ios,
+        AppType.footnote,
+      );
+      expect(section, greaterThan(footnote));
+      for (final row in [l10n.language, l10n.theme_mode]) {
+        final title = expectType(row, AppType.rowTitle);
+        final value = expectType(l10n.follow_system, AppType.value, row: row);
+        expect(navigation, greaterThanOrEqualTo(title), reason: row);
+        expect(title, greaterThan(value), reason: row);
+      }
+
+      await _tap(tester, find.text(l10n.theme_mode));
+      expectType(l10n.theme_mode, AppType.navigationTitle);
+      for (final option in [
+        l10n.follow_system,
+        l10n.theme_mode_light,
+        l10n.theme_mode_dark,
+      ]) {
+        expectType(option, AppType.rowTitle);
+      }
+    }, variant: _ios);
+  }
+
+  testWidgets('iOS large Chinese text stacks secondary values in dark mode', (
+    tester,
+  ) async {
+    final l10n = await _openSettings(
+      tester,
+      locale: const Locale('zh'),
+      scale: 1.5,
+      brightness: Brightness.dark,
+    );
+    final row = find.widgetWithText(SettingsTile, l10n.language);
+    final title = find.text(l10n.language);
+    final value = find.descendant(
+      of: row,
+      matching: find.text(l10n.follow_system),
+    );
+    expect(
+      tester.getTopLeft(value).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(title).dy),
+    );
+    final primary = tester.renderObject<RenderParagraph>(title);
+    final secondary = tester.renderObject<RenderParagraph>(value);
+    expect(primary.text.style!.fontSize, AppType.rowTitle.fontSize);
+    expect(secondary.text.style!.fontSize, AppType.value.fontSize);
+    expect(secondary.text.style!.color, isNot(primary.text.style!.color));
+    expect(secondary.textScaler.scale(10), 15);
+    await _tap(tester, title);
+    expect(
+      find.widgetWithIcon(SettingsTile, CupertinoIcons.checkmark),
+      findsOneWidget,
+    );
+  }, variant: _ios);
+
   testWidgets('iOS language swipe cancels, selection saves and returns', (
     tester,
   ) async {

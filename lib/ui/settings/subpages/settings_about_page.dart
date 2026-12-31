@@ -10,7 +10,7 @@ class AboutPage extends StatelessWidget {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: _settingsBar(l10n.about),
+      appBar: AppNavigation.bar(l10n.about),
       body: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 24.0),
         child: Column(
@@ -150,7 +150,7 @@ class AboutPage extends StatelessWidget {
       title: Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
       subtitle: Text(
         subtitle,
-        style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 13),
+        style: AppType.footnote.copyWith(color: colorScheme.onSurfaceVariant),
       ),
       trailing: Icon(
         Icons.chevron_right,

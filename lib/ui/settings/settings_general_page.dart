@@ -1,13 +1,13 @@
 part of 'settings_page.dart';
 
-ui.AbstractSettingsSection _buildGeneralSection(
+prefs.Section _buildGeneralSection(
   BuildContext context,
   WidgetRef ref,
   AppSettings settings,
   AppLocalizations l10n,
 ) {
-  return _section(context, l10n.general, [
-    _choice<String>(
+  return prefs.section(context, l10n.general, [
+    prefs.choice<String>(
       context,
       title: l10n.language,
       icon: Icons.language,
@@ -31,9 +31,10 @@ ui.AbstractSettingsSection _buildGeneralSection(
         ref.read(settingsProvider.notifier).updateLocale(locale);
       },
     ),
-    _choice<ThemeColor>(
+    prefs.choice<ThemeColor>(
       context,
       title: l10n.theme,
+      swatch: AppTheme.getSeedColor,
       icon: Icons.format_color_fill_outlined,
       currentValue: settings.theme,
       options: {
@@ -64,7 +65,7 @@ ui.AbstractSettingsSection _buildGeneralSection(
         }
       },
     ),
-    _choice<ThemeMode>(
+    prefs.choice<ThemeMode>(
       context,
       title: l10n.theme_mode,
       icon: Icons.brightness_6_outlined,
@@ -80,12 +81,11 @@ ui.AbstractSettingsSection _buildGeneralSection(
         }
       },
     ),
-    if (_iosSettings)
-      ui.SettingsTile(
-        leading: _iosIcon(Icons.schedule_rounded),
-        title: Text(l10n.scheduled_sync),
-        description: Text(l10n.schedule_unavailable_ios),
-        enabled: false,
+    if (AppUi.isIOS)
+      prefs.unavailable(
+        Icons.schedule_rounded,
+        l10n.scheduled_sync,
+        l10n.schedule_unavailable_ios,
       )
     else
       Builder(
@@ -105,18 +105,16 @@ ui.AbstractSettingsSection _buildGeneralSection(
                   SyncScheduleMode.monthly => l10n.schedule_monthly,
                   SyncScheduleMode.customDate => l10n.schedule_custom_date,
                 };
-          return ListTile(
-            leading: Icon(
-              Icons.schedule_rounded,
-              color: Theme.of(ctx).colorScheme.onSurfaceVariant,
-            ),
-            title: Text(l10n.scheduled_sync),
-            subtitle: Text(subtitle),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () => Navigator.push(
+          return prefs.link(
+            ctx,
+            Icons.schedule_rounded,
+            l10n.scheduled_sync,
+            () => Navigator.push(
               ctx,
               MaterialPageRoute(builder: (_) => const ScheduledSyncPage()),
             ),
+            subtitle: subtitle,
+            showChevron: true,
           );
         },
       ),

@@ -1,3 +1,4 @@
+import 'package:autonitor/ui/components/app_dialog.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:autonitor/providers/media_provider.dart';
 import 'package:autonitor/ui/accounts/webview_login_page.dart';
@@ -5,6 +6,7 @@ import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/components/tab_bar_insets.dart';
 import 'package:autonitor/ui/components/task_progress_dialog.dart';
 import 'package:autonitor/theme/app_theme.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -63,27 +65,13 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
 
   Future<void> _confirmAndDelete(Account account) async {
     final l10n = AppLocalizations.of(context)!;
-    final theme = Theme.of(context);
-    final bool? confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(l10n.delete),
-        content: Text(l10n.confirm_delete_account(account.id)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: theme.colorScheme.error,
-              foregroundColor: theme.colorScheme.onError,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
+    final confirmed = await AppDialog.confirm(
+      context,
+      title: l10n.delete,
+      content: Text(l10n.confirm_delete_account(account.id)),
+      cancel: l10n.cancel,
+      accept: l10n.delete,
+      destructive: true,
     );
     if (confirmed == true && mounted) {
       ref.read(accountsProvider.notifier).removeAccount(account.id);
@@ -119,15 +107,12 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
                 defaultTargetPlatform == TargetPlatform.iOS)
               ListTile(
                 leading: Icon(Icons.web, color: iconColor),
-                title: Text(
-                  l10n.browser_login,
-                  style: theme.textTheme.bodyLarge,
-                ),
+                title: Text(l10n.browser_login),
                 onTap: () => Navigator.pop(sheetContext, 'browser'),
               ),
             ListTile(
               leading: Icon(Icons.edit_note, color: iconColor),
-              title: Text(l10n.manual_cookie, style: theme.textTheme.bodyLarge),
+              title: Text(l10n.manual_cookie),
               onTap: () => Navigator.pop(sheetContext, 'manual'),
             ),
           ],
@@ -387,10 +372,9 @@ class _AccountsPageState extends ConsumerState<AccountsPage> {
           enableSuggestions: false,
           smartDashesType: SmartDashesType.disabled,
           smartQuotesType: SmartQuotesType.disabled,
-          style: const TextStyle(
+          style: AppType.caption.copyWith(
             fontFamily: 'monospace',
             fontFamilyFallback: AppTheme.monospaceFallback,
-            fontSize: 12,
           ),
           decoration: InputDecoration(
             border: const OutlineInputBorder(),

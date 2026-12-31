@@ -1,3 +1,4 @@
+import 'package:autonitor/ui/components/app_dialog.dart';
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/providers/commits_provider.dart';
 import 'package:autonitor/services/database.dart';
@@ -207,16 +208,12 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
 
   Future<void> _handleSwitch(BuildContext context, String runId) async {
     final l10n = AppLocalizations.of(context)!;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.switch_to_this_history),
-        content: Text(l10n.switch_history_hint),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(l10n.switch_to_this_history)),
-        ],
-      ),
+    final ok = await AppDialog.confirm(
+      context,
+      title: l10n.switch_to_this_history,
+      content: Text(l10n.switch_history_hint),
+      cancel: l10n.cancel,
+      accept: l10n.switch_to_this_history,
     );
     if (ok != true || !context.mounted) return;
     try {
@@ -232,20 +229,13 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
   Future<void> _handleDelete(BuildContext context) async {
     final l10n = AppLocalizations.of(context)!;
     final ids = _selected.toList();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.delete_selected),
-        content: Text(l10n.delete_logs_confirm(ids.length)),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(l10n.cancel)),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(ctx).colorScheme.error),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.delete),
-          ),
-        ],
-      ),
+    final ok = await AppDialog.confirm(
+      context,
+      title: l10n.delete_selected,
+      content: Text(l10n.delete_logs_confirm(ids.length)),
+      cancel: l10n.cancel,
+      accept: l10n.delete,
+      destructive: true,
     );
     if (ok != true || !context.mounted) return;
     await ref.read(syncLogsProvider(activeAccountId).notifier).deleteLogs(ids);
@@ -452,25 +442,14 @@ class _CommitsPageState extends ConsumerState<CommitsPage> {
     WidgetRef ref,
     String runId,
   ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: Text(AppLocalizations.of(context)!.rollback_to_here),
-        content: Text(AppLocalizations.of(context)!.rollback_confirm(runId)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(AppLocalizations.of(context)!.cancel),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-              backgroundColor: Theme.of(context).colorScheme.error,
-            ),
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(AppLocalizations.of(context)!.rollback_to_here),
-          ),
-        ],
-      ),
+    final l10n = AppLocalizations.of(context)!;
+    final confirmed = await AppDialog.confirm(
+      context,
+      title: l10n.rollback_to_here,
+      content: Text(l10n.rollback_confirm(runId)),
+      cancel: l10n.cancel,
+      accept: l10n.rollback_to_here,
+      destructive: true,
     );
 
     if (confirmed == true && context.mounted) {

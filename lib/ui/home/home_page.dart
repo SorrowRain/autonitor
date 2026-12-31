@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:autonitor/providers/commits_provider.dart';
 import 'package:autonitor/services/database.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/home/commits_page.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:material_ui/material_ui.dart';
@@ -217,9 +218,8 @@ class _HomePageState extends ConsumerState<HomePage> {
             Expanded(
               child: Text(
                 text,
-                style: TextStyle(
+                style: AppType.footnote.copyWith(
                   color: cs.onSecondaryContainer,
-                  fontSize: 13,
                 ),
                 overflow: TextOverflow.ellipsis,
               ),

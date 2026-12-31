@@ -1,5 +1,7 @@
 import 'dart:convert';
+import 'package:autonitor/ui/components/app_navigation.dart';
 import 'package:autonitor/models/history_snapshot.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -64,8 +66,8 @@ class _UserHistoryPageState extends ConsumerState<UserHistoryPage> {
     final userId = widget.user.restId;
 
     return Scaffold(
-      appBar: AppBar(
-        title: Text('${l10n.user_history_page_title} · @${widget.user.screenName}'),
+      appBar: AppNavigation.bar(
+        '${l10n.user_history_page_title} · @${widget.user.screenName}',
       ),
       body: Builder(
         builder: (context) {
@@ -242,10 +244,9 @@ class _HistoryItem extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           child: Text(
             "RUN ID: ${snapshot.entry.runId ?? 'N/A'}  (${DateFormat.yMd().add_Hms().format(DateTime.fromMillisecondsSinceEpoch(snapshot.entry.timestamp.millisecondsSinceEpoch))})",
-            style: TextStyle(
+            style: AppType.caption.copyWith(
               color: Theme.of(context).colorScheme.primary,
               fontWeight: FontWeight.bold,
-              fontSize: 12,
             ),
           ),
         ),

@@ -256,10 +256,9 @@ extension _UserDetailPageLogic on _UserDetailPageState {
                       padding: const EdgeInsets.all(12),
                       child: SelectableText(
                         formattedJson,
-                        style: TextStyle(
+                        style: AppType.caption.copyWith(
                           fontFamily: 'monospace',
                           fontFamilyFallback: AppTheme.monospaceFallback,
-                          fontSize: 12,
                           color: Theme.of(
                             sheetBodyContext,
                           ).colorScheme.onSurfaceVariant,

@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:autonitor/ui/components/app_navigation.dart';
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/main.dart' show databaseProvider;
 import 'package:autonitor/models/twitter_user.dart';
@@ -22,7 +23,7 @@ class HistoryComparePage extends ConsumerWidget {
     final mediaDir = ref.watch(appSupportDirProvider).value;
 
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.compare_with_latest)),
+      appBar: AppNavigation.bar(l10n.compare_with_latest),
       body: FutureBuilder<HistoryCompareResult?>(
         future: ref.read(databaseProvider).compareHistoryWithLatest(ownerId),
         builder: (context, snapshot) {

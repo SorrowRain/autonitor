@@ -1,4 +1,7 @@
 import 'package:autonitor/services/log_service.dart';
+import 'package:autonitor/theme/app_ui.dart';
+import 'package:autonitor/ui/components/app_dialog.dart';
+import 'package:autonitor/ui/components/app_navigation.dart';
 import 'package:autonitor/utils/login_cookies.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
@@ -69,7 +72,7 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
         final header = cookieHeader(cookies);
         final confirmed = await _confirmLogin(
           l10n,
-          SelectableText(header, style: const TextStyle(fontSize: 12)),
+          SelectableText(header, style: AppType.caption),
         );
         if (confirmed == true && mounted && _isCurrent) {
           Navigator.pop(context, header);
@@ -84,22 +87,12 @@ class _WebViewLoginPageState extends State<WebViewLoginPage> {
   }
 
   Future<bool?> _confirmLogin(AppLocalizations l10n, Widget preview) {
-    return showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: Text(l10n.cookie),
-        content: SingleChildScrollView(child: preview),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l10n.cancel),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l10n.ok),
-          ),
-        ],
-      ),
+    return AppDialog.confirm(
+      context,
+      title: l10n.cookie,
+      content: preview,
+      cancel: l10n.cancel,
+      accept: l10n.ok,
     );
   }
 

@@ -1,7 +1,10 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:autonitor/models/app_settings.dart';
 import 'dart:io' show Platform;
+
+import 'package:autonitor/models/app_settings.dart';
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:material_ui/material_ui.dart';
+
+import 'app_ui.dart';
 
 class AppTheme {
   /// iOS has no font called `monospace`; Android ignores this list.
@@ -125,12 +128,18 @@ class AppTheme {
         elevation: 0,
         scrolledUnderElevation: 0.5,
         surfaceTintColor: Colors.transparent,
-        titleTextStyle: TextStyle(
-          fontSize: 19,
-          fontWeight: FontWeight.bold,
-          color: colorScheme.onSurface,
-        ),
+        titleTextStyle:
+            (AppUi.isIOS ? AppType.navigationTitle : AppType.materialBarTitle)
+                .copyWith(color: colorScheme.onSurface),
       ),
+      listTileTheme: AppUi.isIOS
+          ? const ListTileThemeData(
+              titleTextStyle: AppType.rowTitle,
+              subtitleTextStyle: AppType.value,
+              leadingAndTrailingTextStyle: AppType.value,
+              horizontalTitleGap: AppMetrics.rowGap,
+            )
+          : null,
       cardTheme: CardThemeData(
         elevation: 0,
         surfaceTintColor: Colors.transparent,
@@ -138,15 +147,11 @@ class AppTheme {
             ? colorScheme.surfaceContainerLow
             : colorScheme.surfaceContainer,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(AppMetrics.cardRadius),
           side: BorderSide(color: hairline, width: 0.8),
         ),
       ),
-      dividerTheme: DividerThemeData(
-        thickness: 0.6,
-        space: 1,
-        color: hairline,
-      ),
+      dividerTheme: DividerThemeData(thickness: 0.6, space: 1, color: hairline),
       popupMenuTheme: PopupMenuThemeData(
         elevation: 3,
         shape: RoundedRectangleBorder(

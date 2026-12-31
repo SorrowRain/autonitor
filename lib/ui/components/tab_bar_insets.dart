@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb;
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:flutter/widgets.dart';
 
 /// With extendBody, the outer Scaffold puts the measured height of the bar
@@ -12,9 +12,7 @@ class TabBarInsets extends StatelessWidget {
       MediaQuery.sizeOf(context).width >= 640;
 
   static bool overlaysBody(BuildContext context) =>
-      !kIsWeb &&
-      defaultTargetPlatform == TargetPlatform.iOS &&
-      !useRail(context);
+      AppUi.isIOS && !useRail(context);
 
   static double listBottom(
     BuildContext context, {

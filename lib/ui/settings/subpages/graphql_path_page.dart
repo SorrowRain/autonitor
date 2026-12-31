@@ -48,7 +48,7 @@ class _GraphQLPathPageState extends ConsumerState<GraphQLPathPage> {
     }
 
     return Scaffold(
-      appBar: _settingsBar(l10n.graphql_path_config),
+      appBar: AppNavigation.bar(l10n.graphql_path_config),
       body: Column(
         children: [
           Expanded(
@@ -154,10 +154,9 @@ class _GraphQLPathPageState extends ConsumerState<GraphQLPathPage> {
                               ? colorScheme.surfaceContainerLow
                               : null,
                         ),
-                        style: const TextStyle(
+                        style: AppType.footnote.copyWith(
                           fontFamily: 'monospace',
                           fontFamilyFallback: AppTheme.monospaceFallback,
-                          fontSize: 13,
                         ),
                       ),
                     );

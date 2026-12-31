@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' as ios;
 import 'package:material_ui/material_ui.dart';
 
@@ -15,11 +16,11 @@ Future<T> withTaskProgress<T>(
     mainAxisSize: MainAxisSize.min,
     children: [
       const CircularProgressIndicator.adaptive(),
-      const SizedBox(height: 16),
+      const SizedBox(height: AppMetrics.inset),
       Text(message, textAlign: TextAlign.center),
     ],
   );
-  final route = Theme.of(context).platform == TargetPlatform.iOS
+  final route = AppUi.isIOS
       ? ios.CupertinoDialogRoute<void>(
           context: context,
           barrierDismissible: false,

@@ -374,11 +374,11 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      appBar: _settingsBar(l10n.backup_and_restore),
+      appBar: AppNavigation.bar(l10n.backup_and_restore),
       body: ListView(
         padding: const EdgeInsets.only(top: 8, bottom: 24),
         children: [
-          _buildSectionHeader(context, l10n.backup),
+          prefs.sectionHeader(context, l10n.backup),
           _buildActionTile(
             context: context,
             icon: Icons.file_copy_outlined,
@@ -403,7 +403,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
             title: l10n.backup_all,
             onTap: _busy ? null : () => _backup(_BackupKind.all),
           ),
-          _buildSectionHeader(context, l10n.restore),
+          prefs.sectionHeader(context, l10n.restore),
           _buildActionTile(
             context: context,
             icon: Icons.file_copy_outlined,

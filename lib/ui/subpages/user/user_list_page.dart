@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:autonitor/models/twitter_user.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/components/user_avatar.dart';
 import 'package:autonitor/ui/components/profile_change_card.dart';
 import 'package:autonitor/repositories/analysis_report_repository.dart';
@@ -163,9 +164,7 @@ class UserListTile extends StatelessWidget {
                         context,
                         user.name ?? 'Unknown Name',
                         highlightQuery,
-                        TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
+                        AppType.compactTitle.copyWith(
                           color: theme.colorScheme.onSurface,
                         ),
                       ),
@@ -232,10 +231,7 @@ class UserListTile extends StatelessWidget {
               ),
               child: Text(
                 followingLabel,
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 13,
-                ),
+                style: AppType.footnote.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
           ),

@@ -31,11 +31,9 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
   }
 
   Widget _buildNameHeader(BuildContext context) {
-    final textStyle = Theme.of(context).textTheme.titleLarge?.copyWith(
-      fontWeight: FontWeight.bold,
-      fontSize: 22,
-      height: 1.25,
-    );
+    final textStyle = Theme.of(context).textTheme.titleLarge
+        ?.merge(AppType.largeTitle)
+        .copyWith(fontWeight: FontWeight.bold, height: 1.25);
     return SelectableText.rich(
       TextSpan(
         style: textStyle,
@@ -707,19 +705,17 @@ extension _UserDetailPageInfoWidgets on _UserDetailPageState {
                 children: [
                   Text(
                     title,
-                    style: TextStyle(
+                    style: AppType.detail.copyWith(
                       color: onColor,
                       fontWeight: FontWeight.bold,
-                      fontSize: 14,
                       height: 1.2, // 微调行高
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
-                    style: TextStyle(
+                    style: AppType.caption.copyWith(
                       color: onColor.withAlpha(200),
-                      fontSize: 12,
                       height: 1.2,
                     ),
                   ),

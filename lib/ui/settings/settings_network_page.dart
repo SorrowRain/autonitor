@@ -1,6 +1,6 @@
 part of 'settings_page.dart';
 
-ui.AbstractSettingsSection _buildNetworkSection(
+prefs.Section _buildNetworkSection(
   BuildContext context,
   AppLocalizations l10n,
   VoidCallback onGqlPathTap,
@@ -10,9 +10,6 @@ ui.AbstractSettingsSection _buildNetworkSection(
   TextEditingController remoteFastApiUrlController,
   TextEditingController fastApiApiKeyController,
 ) {
-  final colorScheme = Theme.of(context).colorScheme;
-  final textTheme = Theme.of(context).textTheme;
-
   String? validateRemoteFastApiUrl(String? value) {
     final trimmed = value?.trim() ?? '';
     if (trimmed.isEmpty) return null;
@@ -43,26 +40,26 @@ ui.AbstractSettingsSection _buildNetworkSection(
     fastApiApiKeyController.text = settings.fastApiApiKey;
   }
 
-  return _section(context, l10n.api_request_settings, [
-    _settingsLink(
+  return prefs.section(context, l10n.api_request_settings, [
+    prefs.link(
       context,
       Icons.api_outlined,
       l10n.graphql_path_config,
       onGqlPathTap,
     ),
-    _settingsLink(
+    prefs.link(
       context,
       Icons.build_circle_outlined,
       l10n.xclient_generator_title,
       onGeneratorTap,
     ),
-    _choice<String>(
+    prefs.choice<String>(
       context,
       title: l10n.api_request_mode,
       multiline: true,
       icon: Icons.code_outlined,
       currentValue: settings.apiRequestMode,
-      helpText: l10n.view_on_github,
+      help: (label: l10n.view_on_github, open: _openRequestHelp),
       options: {
         "dio": "dio",
         "native": "native (built-in)",
@@ -73,98 +70,28 @@ ui.AbstractSettingsSection _buildNetworkSection(
         ref.read(settingsProvider.notifier).updateApiRequestMode(newValue);
       },
     ),
-    if (settings.apiRequestMode == "curl_cffi" && _iosSettings) ...[
-      ui.SettingsTile(
-        title: Text(l10n.remote_fastapi_service_url),
-        titleDescription: ios.CupertinoTextFormFieldRow(
-          padding: EdgeInsets.zero,
+    if (settings.apiRequestMode == 'curl_cffi')
+      ...prefs.fieldGroup(context, [
+        prefs.textField(
+          context,
+          title: l10n.remote_fastapi_service_url,
           controller: remoteFastApiUrlController,
-          placeholder: 'http://192.168.1.2:8000/fetch',
+          hint: AppUi.isIOS
+              ? 'http://192.168.1.2:8000/fetch'
+              : 'http://127.0.0.1:8000/fetch',
           keyboardType: TextInputType.url,
-          textInputAction: TextInputAction.next,
-          autocorrect: false,
-          autovalidateMode: AutovalidateMode.onUserInteraction,
+          next: true,
           validator: validateRemoteFastApiUrl,
           onChanged: saveUrl,
         ),
-      ),
-      ui.SettingsTile(
-        title: Text(l10n.fastapi_api_key),
-        titleDescription: ios.CupertinoTextFormFieldRow(
-          padding: EdgeInsets.zero,
+        prefs.textField(
+          context,
+          title: l10n.fastapi_api_key,
           controller: fastApiApiKeyController,
-          placeholder: l10n.fastapi_api_key_optional,
-          obscureText: true,
-          autocorrect: false,
-          enableSuggestions: false,
-          textInputAction: TextInputAction.done,
+          hint: l10n.fastapi_api_key_optional,
+          secret: true,
           onChanged: saveKey,
         ),
-      ),
-    ] else if (settings.apiRequestMode == "curl_cffi") ...[
-      const SizedBox(height: 8),
-      Card(
-        elevation: 0,
-        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: colorScheme.outlineVariant),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                l10n.remote_fastapi_service_url,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: remoteFastApiUrlController,
-                keyboardType: TextInputType.url,
-                textInputAction: TextInputAction.done,
-                autovalidateMode: AutovalidateMode.onUserInteraction,
-                decoration: InputDecoration(
-                  labelText: l10n.remote_fastapi_service_url,
-                  hintText: 'http://127.0.0.1:8000/fetch',
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                validator: validateRemoteFastApiUrl,
-                onChanged: saveUrl,
-              ),
-              const SizedBox(height: 12),
-              Text(
-                l10n.fastapi_api_key,
-                style: textTheme.titleSmall?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextFormField(
-                controller: fastApiApiKeyController,
-                keyboardType: TextInputType.text,
-                textInputAction: TextInputAction.done,
-                obscureText: true,
-                decoration: InputDecoration(
-                  labelText: l10n.fastapi_api_key,
-                  hintText: l10n.fastapi_api_key_optional,
-                  filled: true,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                onChanged: saveKey,
-              ),
-            ],
-          ),
-        ),
-      ),
-    ],
+      ]),
   ]);
 }

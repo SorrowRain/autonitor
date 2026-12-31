@@ -48,7 +48,7 @@ class _GeneratorPageState extends ConsumerState<GeneratorPage> {
         }
       },
       child: Scaffold(
-        appBar: _settingsBar(l10n.xclient_generator_title),
+        appBar: AppNavigation.bar(l10n.xclient_generator_title),
         body: Column(
           children: [
             Expanded(
@@ -103,10 +103,9 @@ class _GeneratorPageState extends ConsumerState<GeneratorPage> {
                                 horizontal: 12,
                               ),
                             ),
-                            style: const TextStyle(
+                            style: AppType.footnote.copyWith(
                               fontFamily: 'monospace',
                               fontFamilyFallback: AppTheme.monospaceFallback,
-                              fontSize: 13,
                             ),
                           ),
                         ),
@@ -161,10 +160,9 @@ class _GeneratorPageState extends ConsumerState<GeneratorPage> {
                           fillColor: theme.colorScheme.surfaceContainerLow,
                           contentPadding: const EdgeInsets.all(12),
                         ),
-                        style: const TextStyle(
+                        style: AppType.footnote.copyWith(
                           fontFamily: 'monospace',
                           fontFamilyFallback: AppTheme.monospaceFallback,
-                          fontSize: 13,
                         ),
                       ),
                     ),

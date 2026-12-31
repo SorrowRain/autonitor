@@ -103,32 +103,9 @@ class _IOSWebViewLoginPageState extends _WebViewLoginPageState
   }
 
   @override
-  Future<bool?> _confirmLogin(AppLocalizations l10n, Widget preview) {
-    return ios.showCupertinoDialog<bool>(
-      context: context,
-      builder: (dialog) => ios.CupertinoAlertDialog(
-        title: Text(l10n.cookie),
-        content: preview,
-        actions: [
-          ios.CupertinoDialogAction(
-            onPressed: () => Navigator.pop(dialog, false),
-            child: Text(l10n.cancel),
-          ),
-          ios.CupertinoDialogAction(
-            isDefaultAction: true,
-            onPressed: () => Navigator.pop(dialog, true),
-            child: Text(l10n.ok),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
   PreferredSizeWidget _appBar(AppLocalizations l10n) {
-    return ios.CupertinoNavigationBar(
-      transitionBetweenRoutes: false,
-      automaticallyImplyLeading: false,
+    return AppNavigation.cupertinoBar(
+      l10n.browser_login,
       leading: ios.CupertinoButton(
         padding: EdgeInsets.zero,
         onPressed: () {
@@ -136,14 +113,10 @@ class _IOSWebViewLoginPageState extends _WebViewLoginPageState
         },
         child: Icon(Icons.close_rounded, semanticLabel: l10n.close),
       ),
-      middle: Text(l10n.browser_login),
       trailing: ios.CupertinoButton(
         padding: EdgeInsets.zero,
         onPressed: _done,
-        child: Text(
-          l10n.browser_done,
-          style: const TextStyle(fontWeight: FontWeight.w600),
-        ),
+        child: Text(l10n.browser_done, style: AppType.navigationTitle),
       ),
     );
   }
@@ -164,7 +137,7 @@ class _IOSWebViewLoginPageState extends _WebViewLoginPageState
                     : null,
                 child: Icon(
                   Icons.arrow_back_ios_new_rounded,
-                  size: 21,
+                  size: AppMetrics.toolbarIcon,
                   semanticLabel: l10n.browser_back,
                 ),
               ),
@@ -184,7 +157,7 @@ class _IOSWebViewLoginPageState extends _WebViewLoginPageState
                     : null,
                 child: Icon(
                   Icons.arrow_forward_ios_rounded,
-                  size: 21,
+                  size: AppMetrics.toolbarIcon,
                   semanticLabel: l10n.browser_forward,
                 ),
               ),

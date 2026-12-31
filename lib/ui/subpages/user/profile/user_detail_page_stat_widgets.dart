@@ -92,16 +92,14 @@ extension _UserDetailPageStatWidgets on _UserDetailPageState {
             children: [
               TextSpan(
                 text: item.value,
-                style: TextStyle(
+                style: AppType.statistic.copyWith(
                   fontWeight: FontWeight.w700,
-                  fontSize: 15,
                   color: colorScheme.onSurface,
                 ),
               ),
               TextSpan(
                 text: ' ${item.label}',
-                style: TextStyle(
-                  fontSize: 15,
+                style: AppType.statistic.copyWith(
                   color: colorScheme.onSurfaceVariant,
                 ),
               ),
@@ -286,9 +284,8 @@ class _HistoryChartSheetState extends State<_HistoryChartSheet> {
               final date = DateTime.fromMillisecondsSinceEpoch(spot.x.toInt());
               return LineTooltipItem(
                 '${DateFormat.yMd().add_Hms().format(date)}\n${NumberFormat.decimalPattern().format(spot.y)}',
-                TextStyle(
+                AppType.caption.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
-                  fontSize: 12,
                 ),
               );
             }).toList(),
@@ -321,7 +318,7 @@ class _HistoryChartSheetState extends State<_HistoryChartSheet> {
                     DateFormat.Md().format(
                       DateTime.fromMillisecondsSinceEpoch(xValue.toInt()),
                     ),
-                    style: const TextStyle(fontSize: 10),
+                    style: AppType.chartLabel,
                   ),
                 );
               },
@@ -338,7 +335,7 @@ class _HistoryChartSheetState extends State<_HistoryChartSheet> {
                 }
                 return Text(
                   NumberFormat.compact().format(yValue),
-                  style: const TextStyle(fontSize: 10),
+                  style: AppType.chartLabel,
                 );
               },
             ),

@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:autonitor/ui/components/app_dialog.dart';
 import 'package:autonitor/l10n/app_localizations.dart';
 import 'package:autonitor/models/sync_schedule.dart';
 import 'package:autonitor/providers/auth_provider.dart';
@@ -53,24 +54,14 @@ class _ScheduledSyncPageState extends ConsumerState<ScheduledSyncPage>
   }
 
   Future<void> _promptBatteryOptimizationDialog(AppLocalizations l10n) async {
-    final goDisable = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l10n.battery_opt_dialog_title),
-        content: Text(
-          '${l10n.battery_opt_dialog_body}\n\n${l10n.oem_autostart_hint}',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(l10n.battery_opt_later),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(l10n.battery_opt_disable_action),
-          ),
-        ],
+    final goDisable = await AppDialog.confirm(
+      context,
+      title: l10n.battery_opt_dialog_title,
+      content: Text(
+        '${l10n.battery_opt_dialog_body}\n\n${l10n.oem_autostart_hint}',
       ),
+      cancel: l10n.battery_opt_later,
+      accept: l10n.battery_opt_disable_action,
     );
     if (goDisable == true) {
       await ScheduledSyncService.requestIgnoreBatteryOptimizations();

@@ -12,7 +12,7 @@ class LogViewerPage extends ConsumerWidget {
     final logText = logs.join('\n');
 
     return Scaffold(
-      appBar: _settingsBar(l10n.view_log),
+      appBar: AppNavigation.bar(l10n.view_log),
       body: Column(
         children: [
           Expanded(
@@ -60,8 +60,7 @@ class LogViewerPage extends ConsumerWidget {
                               Expanded(
                                 child: SelectableText(
                                   logs[index],
-                                  style: TextStyle(
-                                    fontSize: 11,
+                                  style: AppType.captionSmall.copyWith(
                                     height: 1.35,
                                     fontFamily: 'monospace',
                                     fontFamilyFallback: AppTheme.monospaceFallback,

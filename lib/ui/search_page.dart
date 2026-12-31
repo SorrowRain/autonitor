@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:autonitor/providers/search_provider.dart';
 import 'package:autonitor/providers/search_history_provider.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -369,10 +370,9 @@ class SearchPageState extends ConsumerState<SearchPage>
                 Expanded(
                   child: Text(
                     l10n.recent_searches,
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontSize: 18,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: theme.textTheme.titleMedium
+                        ?.merge(AppType.heading)
+                        .copyWith(fontWeight: FontWeight.bold),
                   ),
                 ),
                 IconButton(

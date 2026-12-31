@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:autonitor/l10n/app_localizations.dart';
+import 'package:autonitor/theme/app_ui.dart';
 import 'package:autonitor/ui/subpages/user/user_list_page.dart';
 import 'package:diff_match_patch/diff_match_patch.dart' as diff_utils;
 import 'package:material_ui/material_ui.dart';
@@ -180,10 +181,9 @@ class ProfileChangeCard extends StatelessWidget {
                       children: [
                         Text(
                           _formatTimestamp(),
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            color: theme.colorScheme.outline,
-                            fontSize: 11,
-                          ),
+                          style: theme.textTheme.labelSmall
+                              ?.merge(AppType.captionSmall)
+                              .copyWith(color: theme.colorScheme.outline),
                         ),
                       ],
                     ),
@@ -369,11 +369,9 @@ class ProfileChangeCard extends StatelessWidget {
 
             return TextSpan(
               text: diff.text,
-              style: style.copyWith(
-                fontSize: 14,
-                height: 1.5,
-                backgroundColor: backgroundColor,
-              ),
+              style: style
+                  .merge(AppType.detail)
+                  .copyWith(height: 1.5, backgroundColor: backgroundColor),
             );
           }).toList(),
         ),

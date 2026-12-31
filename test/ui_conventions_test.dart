@@ -31,6 +31,42 @@ void main() {
     expect(violations, isEmpty);
   });
 
+  test('tab actions are platform neutral and controls own no app state', () {
+    const screens = [
+      'home/home_page.dart',
+      'home/home_widgets.dart',
+      'search_page.dart',
+      'search_filters_page.dart',
+      'accounts/accounts_page.dart',
+    ];
+    final platformBranch = RegExp(
+      r'\b(?:AppUi\.isIOS|defaultTargetPlatform|TargetPlatform\.|Platform\.is\w+|Cupertino\w+\s*\()',
+    );
+    for (final screen in screens) {
+      expect(
+        File('lib/ui/$screen').readAsStringSync(),
+        isNot(matches(platformBranch)),
+        reason: '$screen: put platform layout in a control or feature adapter',
+      );
+    }
+
+    final businessImport = RegExp(
+      r'''(?:import|export)\s+['"](?:package:flutter_riverpod/|(?:package:autonitor/|(?:\.\./)+)(?:providers|repositories|services|ui/(?:accounts|home|subpages))/)''',
+    );
+    for (final file in Directory(
+      'lib/ui/components',
+    ).listSync().whereType<File>()) {
+      final name = file.uri.pathSegments.last;
+      if (!name.startsWith('app_') && name != 'user_list_tile.dart') continue;
+      expect(
+        file.readAsStringSync(),
+        isNot(matches(businessImport)),
+        reason:
+            '$name: accept data and callbacks instead of importing app state or pages',
+      );
+    }
+  });
+
   testWidgets(
     'destructive confirmations emphasize cancel and require an explicit choice',
     (tester) async {

@@ -51,25 +51,31 @@ final class NativeTabBarFactory: NSObject, FlutterPlatformViewFactory {
   }
 }
 
-/// Keep the same UITabBar, its selected item and its glass throughout a resize.
-/// Flutter owns scrolling and navigation. UIKit lays out and animates the items.
-private final class NativeTabBar: UIView, FlutterPlatformView, UITabBarDelegate {
+/// Flutter owns the width, including interrupted transitions. UIKit draws one
+/// glass surface at that width without running a second animation.
+private final class NativeTabBar: UIVisualEffectView, FlutterPlatformView {
   private let channel: FlutterMethodChannel
-  private let tabBar = UITabBar()
-  private let symbolStyle = UIImage.SymbolConfiguration(pointSize: 18, weight: .regular)
-  private var items: [UITabBarItem] = []
-  private var selected: UITabBarItem?
-  private var compactWidth: CGFloat = 0
-  private var minimized = false
-  private var displayedCompact = false
-  private var transition = 0
+  private let selection = UIView()
+  private var buttons: [TabButton] = []
+  private var expandedWidth: CGFloat = 0
+  private var expandHint: String?
 
   init(frame: CGRect, channel: FlutterMethodChannel, configuration: Any?) {
     self.channel = channel
-    super.init(frame: frame)
-    isOpaque = false
-    tabBar.delegate = self
-    addSubview(tabBar)
+    super.init(effect: nil)
+    self.frame = frame
+    #if compiler(>=6.2)
+      if #available(iOS 26.0, *) {
+        let glass = UIGlassEffect()
+        glass.isInteractive = true
+        effect = glass
+        cornerConfiguration = .capsule()
+        selection.cornerConfiguration = .capsule()
+      }
+    #endif
+    accessibilityTraits = .tabBar
+    selection.isUserInteractionEnabled = false
+    contentView.addSubview(selection)
     apply(configuration)
     channel.setMethodCallHandler { [weak self] call, result in
       guard call.method == "update" else {
@@ -90,97 +96,120 @@ private final class NativeTabBar: UIView, FlutterPlatformView, UITabBarDelegate 
   @discardableResult
   private func apply(_ configuration: Any?) -> Bool {
     guard let config = configuration as? [String: Any],
-      let tabs = config["items"] as? [[String: String]],
-      let id = config["selected"] as? String,
-      let compact = config["minimized"] as? Bool,
-      let width = config["compactWidth"] as? NSNumber,
+      let items = config["items"] as? [[String: String]],
+      let selected = config["selected"] as? String,
+      let width = config["expandedWidth"] as? NSNumber, width.doubleValue > 0,
       let dark = config["dark"] as? Bool,
       let tint = config["tint"] as? NSNumber
     else { return false }
 
+    let ids = items.compactMap { $0["id"] }
+    guard Set(ids).count == items.count, ids.contains(selected) else { return false }
+    if buttons.isEmpty {
+      buttons = ids.map { id in
+        let button = TabButton(id: id)
+        button.addTarget(self, action: #selector(tapped), for: .touchUpInside)
+        contentView.addSubview(button)
+        return button
+      }
+    }
+    guard buttons.map(\.id) == ids else { return false }
+
+    expandedWidth = CGFloat(width.doubleValue)
+    expandHint = config["expandHint"] as? String
     overrideUserInterfaceStyle = dark ? .dark : .light
     let color = tint.uint32Value
     tintColor = UIColor(
       red: CGFloat((color >> 16) & 255) / 255,
       green: CGFloat((color >> 8) & 255) / 255,
       blue: CGFloat(color & 255) / 255, alpha: 1)
-
-    if items.map({ $0.accessibilityIdentifier }) != tabs.map({ $0["id"] }) {
-      items = tabs.map { tab in
-        let item = UITabBarItem(
-          title: tab["title"],
-          image: tab["icon"].flatMap { UIImage(systemName: $0, withConfiguration: symbolStyle) },
-          selectedImage: tab["selectedIcon"].flatMap {
-            UIImage(systemName: $0, withConfiguration: symbolStyle)
-          })
-        item.accessibilityIdentifier = tab["id"]
-        return item
-      }
+    selection.backgroundColor = tintColor.withAlphaComponent(dark ? 0.20 : 0.10)
+    for (button, item) in zip(buttons, items) {
+      button.configure(item, selected: button.id == selected, accent: tintColor)
     }
-    guard let current = items.first(where: { $0.accessibilityIdentifier == id }) else {
-      return false
-    }
-    for (item, tab) in zip(items, tabs) {
-      let title = compact && item === current ? nil : tab["title"]
-      if item.title != title { item.title = title }
-      item.accessibilityLabel = tab["title"]
-      item.accessibilityHint = compact ? config["expandHint"] as? String : nil
-    }
-    selected = current
-    compactWidth = CGFloat(width.doubleValue)
-    minimized = compact
     setNeedsLayout()
     return true
   }
 
-  override func layoutSubviews() {
-    super.layoutSubviews()
-    guard let current = selected, !bounds.isEmpty else { return }
-    // Flutter restores the full hit area and the method call may reach UIKit
-    // in either order. Never try to put all four tabs into the small frame.
-    if !minimized && displayedCompact && bounds.width <= compactWidth { return }
-    let compact = minimized
-    let target = CGRect(
-      x: 0, y: 0, width: compact ? compactWidth : bounds.width, height: bounds.height)
-    let visible = compact ? [current] : items
-    let changing = compact != displayedCompact
-    displayedCompact = compact
-    let animate = changing && window != nil && !tabBar.bounds.isEmpty
-      && !UIAccessibility.isReduceMotionEnabled
-    let layout = {
-      if self.tabBar.items != visible {
-        self.tabBar.setItems(visible, animated: animate)
-      }
-      if self.tabBar.selectedItem !== current { self.tabBar.selectedItem = current }
-      self.tabBar.frame = target
-      self.tabBar.layoutIfNeeded()
-    }
-    guard changing else {
-      layout()
-      return
-    }
-
-    transition += 1
-    let revision = transition
-    let finish: (Bool) -> Void = { [weak self] _ in
-      guard let self, self.transition == revision, self.minimized, compact else { return }
-      self.channel.invokeMethod("didMinimize", arguments: nil)
-    }
-    if #available(iOS 17.0, *), animate {
-      UIView.animate(
-        springDuration: 0.38, bounce: 0.04, options: [.beginFromCurrentState, .allowUserInteraction],
-        animations: layout, completion: finish)
-    } else {
-      UIView.performWithoutAnimation(layout)
-      finish(true)
-    }
+  @objc private func tapped(_ sender: TabButton) {
+    channel.invokeMethod("select", arguments: sender.id)
   }
 
-  func tabBar(_ tabBar: UITabBar, didSelect item: UITabBarItem) {
-    if minimized {
-      channel.invokeMethod("expand", arguments: nil)
-    } else {
-      channel.invokeMethod("select", arguments: item.accessibilityIdentifier)
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard !bounds.isEmpty, !buttons.isEmpty else { return }
+    let side = bounds.height
+    let travel = max(1, expandedWidth - side)
+    let progress = min(1, max(0, (expandedWidth - bounds.width) / travel))
+    let expanded = expandedWidth - bounds.width < 0.5
+    let edge: CGFloat = 11
+    let slot = (expandedWidth - 2 * edge) / CGFloat(buttons.count)
+
+    // Never squeeze inactive tabs into the moving capsule. Fade them in their
+    // original slots before the selected symbol can reach its neighbour.
+    let opacity = max(0, 1 - progress * 10)
+    for (index, button) in buttons.enumerated() {
+      let active = button.isSelected
+      let fraction = active ? progress : 0
+      let start = edge + (CGFloat(index) + 0.5) * slot
+      let center = start + (side / 2 - start) * fraction
+      let width = slot + (side - slot) * fraction
+      button.frame = CGRect(x: center - width / 2, y: 0, width: width, height: side)
+      button.alpha = active ? 1 : opacity
+      button.isUserInteractionEnabled = active || expanded
+      button.accessibilityElementsHidden = !button.isUserInteractionEnabled
+      button.accessibilityHint = active && !expanded ? expandHint : nil
+      button.layoutContent(progress: fraction, titleOpacity: active ? opacity : 1)
+      if active {
+        // Include the outer slot padding so the highlight stays 4pt from the glass.
+        let padding = edge * (1 - progress)
+        selection.frame = button.frame.insetBy(dx: 4 - padding, dy: 4)
+      }
     }
+  }
+}
+
+private final class TabButton: UIButton {
+  let id: String
+  private let symbol = UIImageView()
+  private let caption = UILabel()
+
+  init(id: String) {
+    self.id = id
+    super.init(frame: .zero)
+    accessibilityIdentifier = id
+    isAccessibilityElement = true
+    symbol.contentMode = .center
+    symbol.preferredSymbolConfiguration = UIImage.SymbolConfiguration(pointSize: 22)
+    caption.font = .systemFont(ofSize: 10, weight: .semibold)
+    caption.textAlignment = .center
+    caption.adjustsFontSizeToFitWidth = true
+    caption.minimumScaleFactor = 0.8
+    addSubview(symbol)
+    addSubview(caption)
+  }
+
+  @available(*, unavailable)
+  required init?(coder: NSCoder) { fatalError() }
+
+  override var isHighlighted: Bool {
+    didSet { symbol.alpha = isHighlighted ? 0.55 : 1 }
+  }
+
+  func configure(_ item: [String: String], selected: Bool, accent: UIColor) {
+    isSelected = selected
+    accessibilityLabel = item["title"]
+    accessibilityTraits = selected ? [.button, .selected] : .button
+    caption.text = item["title"]
+    caption.textColor = selected ? accent : .label
+    symbol.tintColor = caption.textColor
+    symbol.image = item[selected ? "selectedIcon" : "icon"].flatMap { UIImage(systemName: $0) }
+  }
+
+  func layoutContent(progress: CGFloat, titleOpacity: CGFloat) {
+    symbol.bounds.size = CGSize(width: 40, height: 32)
+    symbol.center = CGPoint(x: bounds.midX, y: bounds.midY - 7.5 * (1 - progress))
+    caption.frame = CGRect(x: 2, y: bounds.midY + 7, width: bounds.width - 4, height: 15)
+    caption.alpha = titleOpacity
   }
 }

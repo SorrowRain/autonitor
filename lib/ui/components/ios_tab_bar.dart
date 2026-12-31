@@ -1,11 +1,42 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoTabBar;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// A single native view for the bar, with no native page or navigation stack.
+const _viewType = 'com.nl8526.autonitor/ios_tab_bar';
+const _margin = 21.0;
+const _diameter = 62.0;
+const _tabs = [
+  (
+    id: 'home',
+    icon: 'house',
+    selected: 'house.fill',
+    fallback: Icons.home_outlined,
+  ),
+  (
+    id: 'search',
+    icon: 'magnifyingglass',
+    selected: 'magnifyingglass',
+    fallback: Icons.search,
+  ),
+  (
+    id: 'accounts',
+    icon: 'person.2',
+    selected: 'person.2.fill',
+    fallback: Icons.people_alt_outlined,
+  ),
+  (
+    id: 'settings',
+    icon: 'gearshape',
+    selected: 'gearshape.fill',
+    fallback: Icons.settings_outlined,
+  ),
+];
+
+/// The scaffold owns navigation. This bar only adapts its presentation.
 class IosTabBar extends StatefulWidget {
   const IosTabBar({
     super.key,
@@ -22,278 +53,287 @@ class IosTabBar extends StatefulWidget {
   final Brightness brightness;
   final Color tint;
 
+  Widget get _fallback => CupertinoTabBar(
+    currentIndex: selectedIndex,
+    onTap: onTap,
+    activeColor: tint,
+    iconSize: 26,
+    items: [
+      for (final (index, item) in _tabs.indexed)
+        BottomNavigationBarItem(
+          icon: Icon(item.fallback),
+          label: titles[index],
+        ),
+    ],
+  );
+
   @override
   State<IosTabBar> createState() => _IosTabBarState();
 }
 
-// The platform view stays full-width until UIKit finishes minimizing the bar.
-enum _BarMode { expanded, minimizing, compact }
-
 class _IosTabBarState extends State<IosTabBar> {
-  static const _viewType = 'com.nl8526.autonitor/ios_tab_bar';
-  static const _barHeight = 64.0;
-  static const _compactWidth = 104.0;
-  static const _tabs = [
-    (
-      id: 'home',
-      icon: 'house',
-      selectedIcon: 'house.fill',
-      fallback: Icons.home_outlined,
-    ),
-    (
-      id: 'search',
-      icon: 'magnifyingglass',
-      selectedIcon: 'magnifyingglass',
-      fallback: Icons.search,
-    ),
-    (
-      id: 'accounts',
-      icon: 'person.2',
-      selectedIcon: 'person.2.fill',
-      fallback: Icons.people_alt_outlined,
-    ),
-    (
-      id: 'settings',
-      icon: 'gearshape',
-      selectedIcon: 'gearshape.fill',
-      fallback: Icons.settings_outlined,
-    ),
-  ];
-
   bool _supported = false;
-  MethodChannel? _channel;
-  ScrollNotificationObserverState? _observer;
-  _BarMode _mode = _BarMode.expanded;
-  double _dragDistance = 0;
-
-  bool get _minimized => _mode != _BarMode.expanded;
 
   @override
   void initState() {
     super.initState();
-    unawaited(_checkSupport());
+    unawaited(_probe());
+  }
+
+  Future<void> _probe() async {
+    try {
+      const channel = MethodChannel(_viewType);
+      final supported = await channel.invokeMethod<bool>('isSupported');
+      if (mounted && supported == true) setState(() => _supported = true);
+    } on MissingPluginException {
+      // Older Runner builds use Cupertino.
+    } on PlatformException {
+      // Keep Cupertino available when UIKit cannot supply the bar.
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Offstage(
+      offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
+      child: !_supported
+          ? widget._fallback
+          : LayoutBuilder(
+              builder: (context, bounds) => _NativeCapsule(
+                tabs: widget,
+                expandedWidth: math.max(
+                  _diameter,
+                  bounds.maxWidth - 2 * _margin,
+                ),
+                expandHint: MaterialLocalizations.of(
+                  context,
+                ).collapsedIconTapHint,
+                onUnavailable: () => setState(() => _supported = false),
+              ),
+            ),
+    );
+  }
+}
+
+class _NativeCapsule extends StatefulWidget {
+  const _NativeCapsule({
+    required this.tabs,
+    required this.expandedWidth,
+    required this.expandHint,
+    required this.onUnavailable,
+  });
+
+  final IosTabBar tabs;
+  final double expandedWidth;
+  final String expandHint;
+  final VoidCallback onUnavailable;
+
+  Map<String, Object> get configuration => {
+    'items': [
+      for (final (index, item) in _tabs.indexed)
+        {
+          'id': item.id,
+          'title': tabs.titles[index],
+          'icon': item.icon,
+          'selectedIcon': item.selected,
+        },
+    ],
+    'selected': _tabs[tabs.selectedIndex].id,
+    'dark': tabs.brightness == Brightness.dark,
+    'tint': tabs.tint.toARGB32(),
+    'expandHint': expandHint,
+    'expandedWidth': expandedWidth,
+  };
+
+  @override
+  State<_NativeCapsule> createState() => _NativeCapsuleState();
+}
+
+class _NativeCapsuleState extends State<_NativeCapsule>
+    with SingleTickerProviderStateMixin {
+  late final _progress = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 300),
+  );
+  late final _view = UiKitView(
+    viewType: _viewType,
+    creationParamsCodec: const StandardMessageCodec(),
+    creationParams: widget.configuration,
+    onPlatformViewCreated: _attach,
+  );
+
+  MethodChannel? _channel;
+  ScrollNotificationObserverState? _observer;
+  double _travel = 0;
+  bool _interactive = false;
+  bool _reduceMotion = false;
+
+  void _attach(int id) {
+    if (!mounted) return;
+    final channel = MethodChannel('$_viewType/$id');
+    channel.setMethodCallHandler(_handle);
+    setState(() => _channel = channel);
+    _observeScrolling();
+    // Selection, locale or available width may have changed during creation.
+    unawaited(_sync(channel));
+  }
+
+  @override
+  void didUpdateWidget(_NativeCapsule oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final current = widget.tabs;
+    final old = oldWidget.tabs;
+    final changedTab = current.selectedIndex != old.selectedIndex;
+    if (changedTab) _resize(shrink: false);
+    final channel = _channel;
+    if (channel != null &&
+        (changedTab ||
+            widget.expandedWidth != oldWidget.expandedWidth ||
+            widget.expandHint != oldWidget.expandHint ||
+            current.brightness != old.brightness ||
+            current.tint != old.tint ||
+            !listEquals(current.titles, old.titles))) {
+      unawaited(_sync(channel));
+    }
+  }
+
+  Future<void> _sync(MethodChannel channel) async {
+    try {
+      final accepted = await channel.invokeMethod<bool>(
+        'update',
+        widget.configuration,
+      );
+      if (accepted == true) return;
+    } on MissingPluginException {
+      // The platform view is unavailable.
+    } on PlatformException {
+      // The current configuration could not be applied.
+    }
+    if (mounted && channel == _channel) widget.onUnavailable();
+  }
+
+  Future<void> _handle(MethodCall call) async {
+    if (!mounted || !_interactive || call.method != 'select') return;
+    final index = _tabs.indexWhere((item) => item.id == call.arguments);
+    if (index < 0) return;
+    if (!_progress.isDismissed) {
+      // Only the selected item can reopen the capsule. A tap delivered late
+      // from another item must not change the page during the transition.
+      if (index == widget.tabs.selectedIndex) _resize(shrink: false);
+      return;
+    }
+    widget.tabs.onTap(index);
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _interactive =
+        MediaQuery.viewInsetsOf(context).bottom == 0 &&
+        ModalRoute.isCurrentOf(context) != false;
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
     _observeScrolling();
   }
 
-  // The enclosing Scaffold already observes its body's scroll notifications.
-  // Only the native bar needs them. No page rebuilds are needed for scrolling.
   void _observeScrolling() {
-    final enabled =
-        _channel != null &&
-        MediaQuery.viewInsetsOf(context).bottom == 0 &&
-        !MediaQuery.accessibleNavigationOf(context) &&
-        ModalRoute.isCurrentOf(context) != false;
-    final next = enabled ? ScrollNotificationObserver.maybeOf(context) : null;
-    if (next == _observer) return;
-    _observer?.removeListener(_onScroll);
-    _observer = next;
-    next?.addListener(_onScroll);
-    if (!enabled) _setMinimized(false);
+    final enabled = _interactive && !MediaQuery.accessibleNavigationOf(context);
+    final next = enabled && _channel != null
+        ? ScrollNotificationObserver.maybeOf(context)
+        : null;
+    if (_observer != next) {
+      _observer?.removeListener(_scroll);
+      _observer = next;
+      next?.addListener(_scroll);
+      _travel = 0;
+    }
+    if (!enabled) {
+      _progress.reset();
+    } else if (_reduceMotion && _progress.isAnimating) {
+      _progress.value = _progress.isForwardOrCompleted ? 1 : 0;
+    }
   }
 
-  void _onScroll(ScrollNotification event) {
-    final metrics = event.metrics;
-    if (event.depth != 0 || metrics.axisDirection != AxisDirection.down) return;
+  void _scroll(ScrollNotification event) {
+    if (event.depth != 0 || event.metrics.axisDirection != AxisDirection.down) {
+      return;
+    }
     if (event is ScrollStartNotification && event.dragDetails != null) {
-      _dragDistance = 0;
+      _travel = 0;
     }
     if (event is! ScrollUpdateNotification || event.scrollDelta == null) return;
 
-    final atStart = metrics.extentBefore <= 0;
-    if (!atStart && (event.dragDetails == null || metrics.outOfRange)) return;
-    // A drag or ballistic scroll can outlive a switch to another tab.
+    final atTop = event.metrics.extentBefore <= 0;
+    if (!atTop && (event.dragDetails == null || event.metrics.outOfRange)) {
+      return;
+    }
     final origin = event.context;
     if (origin == null || !origin.mounted || !Visibility.of(origin)) return;
-    if (atStart) {
-      _setMinimized(false);
+    if (atTop) {
+      _resize(shrink: false);
       return;
     }
+
     final delta = event.scrollDelta!;
     if (delta == 0) return;
-    if ((delta > 0) == _minimized) {
-      _dragDistance = 0;
+    final shrink = delta > 0;
+    if (shrink == _progress.isForwardOrCompleted) {
+      _travel = 0;
       return;
     }
-    // Reveal faster than we hide, so a small reversal restores navigation.
-    _dragDistance += delta.abs();
-    if (_dragDistance >= (_minimized ? 12 : 32)) _setMinimized(!_minimized);
+    _travel += delta.abs();
+    if (_travel >= (shrink ? 32 : 12)) _resize(shrink: shrink);
   }
 
-  void _setMinimized(bool minimized) {
-    _dragDistance = 0;
-    final channel = _channel;
-    if (channel == null || minimized == _minimized) return;
-    setState(() => _mode = minimized ? _BarMode.minimizing : _BarMode.expanded);
-    unawaited(_update(channel));
-  }
-
-  Future<void> _checkSupport() async {
-    try {
-      final supported = await const MethodChannel(
-        _viewType,
-      ).invokeMethod<bool>('isSupported');
-      if (mounted && supported == true) setState(() => _supported = true);
-    } on MissingPluginException {
-      // Older Runner builds use Cupertino.
-    } on PlatformException {
-      // Keep the fallback usable if the capability query fails.
+  void _resize({required bool shrink}) {
+    _travel = 0;
+    if (shrink == _progress.isForwardOrCompleted) return;
+    if (_reduceMotion) {
+      _progress.value = shrink ? 1 : 0;
+    } else if (shrink) {
+      _progress.forward();
+    } else {
+      _progress.reverse();
     }
-  }
-
-  Map<String, Object> get _configuration => {
-    'items': [
-      for (final (i, tab) in _tabs.indexed)
-        {
-          'id': tab.id,
-          'title': widget.titles[i],
-          'icon': tab.icon,
-          'selectedIcon': tab.selectedIcon,
-        },
-    ],
-    'selected': _tabs[widget.selectedIndex].id,
-    'minimized': _minimized,
-    'compactWidth': _compactWidth,
-    'expandHint': MaterialLocalizations.of(context).collapsedIconTapHint,
-    'dark': widget.brightness == Brightness.dark,
-    'tint': widget.tint.toARGB32(),
-  };
-
-  void _onCreated(int id) {
-    if (!mounted) return;
-    final channel = MethodChannel('$_viewType/$id');
-    channel.setMethodCallHandler(_onMethodCall);
-    setState(() => _channel = channel);
-    _observeScrolling();
-    // Flutter may have changed the selection or locale while UIKit was creating the view.
-    unawaited(_update(channel));
-  }
-
-  Future<void> _onMethodCall(MethodCall call) async {
-    if (!mounted || _channel == null) return;
-    if (call.method == 'didMinimize') {
-      if (_mode == _BarMode.minimizing) {
-        setState(() => _mode = _BarMode.compact);
-      }
-      return;
-    }
-    final interactive =
-        ModalRoute.isCurrentOf(context) != false &&
-        MediaQuery.viewInsetsOf(context).bottom == 0;
-    switch (call.method) {
-      case 'select':
-        final index = _tabs.indexWhere((tab) => tab.id == call.arguments);
-        if (index < 0) return;
-        if (!interactive || _minimized) {
-          // Ignore taps arriving after a push or keyboard transition and
-          // restore the item that Flutter still considers selected.
-          final channel = _channel;
-          if (channel != null) await _update(channel);
-          return;
-        }
-        widget.onTap(index);
-      case 'expand':
-        if (interactive) _setMinimized(false);
-      default:
-        throw MissingPluginException();
-    }
-  }
-
-  @override
-  void didUpdateWidget(IosTabBar oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selectedIndex != oldWidget.selectedIndex) {
-      _mode = _BarMode.expanded;
-      _dragDistance = 0;
-    }
-    final channel = _channel;
-    if (channel != null &&
-        (widget.selectedIndex != oldWidget.selectedIndex ||
-            !listEquals(widget.titles, oldWidget.titles) ||
-            widget.brightness != oldWidget.brightness ||
-            widget.tint != oldWidget.tint)) {
-      unawaited(_update(channel));
-    }
-  }
-
-  Future<void> _update(MethodChannel channel) async {
-    try {
-      if (await channel.invokeMethod<bool>('update', _configuration) == true) {
-        return;
-      }
-    } on MissingPluginException {
-      // The native view is gone.
-    } on PlatformException {
-      // The native view could not apply the current state.
-    }
-    if (!mounted || _channel != channel) return;
-    channel.setMethodCallHandler(null);
-    _observer?.removeListener(_onScroll);
-    _observer = null;
-    setState(() {
-      _supported = false;
-      _channel = null;
-    });
   }
 
   @override
   void dispose() {
-    _observer?.removeListener(_onScroll);
+    _observer?.removeListener(_scroll);
     _channel?.setMethodCallHandler(null);
+    _progress.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    // Keep Cupertino interactive until UIKit actually creates the bar. Leave
-    // nothing behind the native view once ready, so it samples the page below.
     final safeBottom = MediaQuery.viewPaddingOf(context).bottom;
-    final native = _channel != null;
-    final compact = _mode == _BarMode.compact;
-    // UIKit lays out its own bottom margin. Both states extend to the screen
-    // edge, so minimizing never changes the bar's height or the list insets.
-    final bottom = native && safeBottom < 20 ? 20.0 : safeBottom;
-    return Offstage(
-      offstage: MediaQuery.viewInsetsOf(context).bottom > 0,
-      child: SizedBox(
-        height: (native ? _barHeight : 50) + bottom,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (!native)
-              CupertinoTabBar(
-                currentIndex: widget.selectedIndex,
-                onTap: widget.onTap,
-                activeColor: widget.tint,
-                iconSize: 26,
-                items: [
-                  for (final (i, tab) in _tabs.indexed)
-                    BottomNavigationBarItem(
-                      icon: Icon(tab.fallback),
-                      label: widget.titles[i],
-                    ),
-                ],
-              ),
-            if (_supported)
-              Positioned(
-                top: 0,
-                bottom: 0,
-                left: 0,
-                right: compact ? null : 0,
-                width: compact ? _compactWidth : null,
-                child: UiKitView(
-                  viewType: _viewType,
-                  creationParamsCodec: const StandardMessageCodec(),
-                  creationParams: _configuration,
-                  onPlatformViewCreated: _onCreated,
-                ),
-              ),
-          ],
-        ),
+    // Only the native hit region changes width. The scaffold and its scroll
+    // insets stay fixed, and the same platform view receives every new size.
+    return SizedBox(
+      height: 64 + math.max(20.0, safeBottom),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (_channel == null)
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: widget.tabs._fallback,
+            ),
+          Positioned(
+            left: _margin,
+            bottom: _margin,
+            height: _diameter,
+            child: AnimatedBuilder(
+              animation: _progress,
+              child: _view,
+              builder: (context, child) {
+                final t = Curves.easeInOut.transform(_progress.value);
+                final width = widget.expandedWidth * (1 - t) + _diameter * t;
+                return SizedBox(width: width, child: child);
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

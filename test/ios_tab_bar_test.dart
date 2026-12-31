@@ -11,27 +11,36 @@ import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _type = 'com.nl8526.autonitor/ios_tab_bar';
+const _duration = Duration(milliseconds: 300);
+const _half = Duration(milliseconds: 150);
+const _expanded = Rect.fromLTWH(21, 791, 360, 62);
+const _closed = Rect.fromLTWH(21, 791, 62, 62);
+final _ios = TargetPlatformVariant.only(TargetPlatform.iOS);
 
-class _NativeBar {
-  _NativeBar(this.tester) {
+/// Only the UIKit boundary is mocked. Scrolls and tab changes use the app's
+/// actual pages, scaffold, animation controller and platform view widget.
+class _Host {
+  _Host(this.tester, {required bool supported}) {
     final messenger = tester.binding.defaultBinaryMessenger;
-    messenger.setMockMethodCallHandler(
-      const MethodChannel(_type),
-      (call) async => call.method == 'isSupported',
-    );
+    messenger.setMockMethodCallHandler(const MethodChannel(_type), (
+      call,
+    ) async {
+      expect(call.method, 'isSupported');
+      probes++;
+      return supported;
+    });
     messenger.setMockMethodCallHandler(SystemChannels.platform_views, (
       call,
     ) async {
-      if (call.method == 'create') {
-        creations++;
-        channel = MethodChannel('$_type/${call.arguments['id']}');
-        messenger.setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'update') {
-            updates.add(call.arguments as Map<Object?, Object?>);
-          }
-          return true;
-        });
-      }
+      if (call.method != 'create') return null;
+      expect(call.arguments['viewType'], _type);
+      creations++;
+      channel = MethodChannel('$_type/${call.arguments['id']}');
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        expect(call.method, 'update');
+        updates.add(call.arguments as Map<Object?, Object?>);
+        return accept;
+      });
       return null;
     });
   }
@@ -39,206 +48,305 @@ class _NativeBar {
   final WidgetTester tester;
   final updates = <Map<Object?, Object?>>[];
   late MethodChannel channel;
+  bool accept = true;
   int creations = 0;
+  int probes = 0;
 
-  Future<void> send(String method, [String? id]) async {
+  Rect get frame => tester.getRect(find.byType(UiKitView));
+  Rect get reservation => tester.getRect(find.byType(IosTabBar));
+  IosTabBar get tabs => tester.widget<IosTabBar>(find.byType(IosTabBar));
+  UiKitView get view => tester.widget<UiKitView>(find.byType(UiKitView));
+
+  Future<void> select(String id) async {
     await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
       channel.name,
-      channel.codec.encodeMethodCall(MethodCall(method, id)),
+      channel.codec.encodeMethodCall(MethodCall('select', id)),
       (_) {},
     );
     await tester.pump();
   }
+
+  Future<void> drag(double dy, {Offset from = const Offset(205, 550)}) async {
+    await tester.dragFrom(from, Offset(0, dy));
+    await tester.pump();
+  }
+}
+
+Future<_Host> _start(WidgetTester tester, {bool supported = true}) async {
+  final host = _Host(tester, supported: supported);
+  SharedPreferences.setMockInitialValues({});
+  final db = AppDatabase.forTesting(NativeDatabase.memory());
+  addTearDown(db.close);
+  tester.view
+    ..devicePixelRatio = 1
+    ..physicalSize = const Size(402, 874)
+    ..viewPadding = const FakeViewPadding(bottom: 34)
+    ..padding = const FakeViewPadding(bottom: 34);
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [databaseProvider.overrideWithValue(db)],
+      child: const MyApp(),
+    ),
+  );
+  await tester.pump();
+  await tester.pump();
+  return host;
+}
+
+Future<_Host> _settings(WidgetTester tester) async {
+  final host = await _start(tester);
+  await host.select('settings');
+  await tester.pump(_duration);
+  expect(host.tabs.selectedIndex, 3);
+  return host;
 }
 
 void main() {
-  Future<void> startApp(WidgetTester tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final db = AppDatabase.forTesting(NativeDatabase.memory());
-    addTearDown(db.close);
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(402, 874);
-    addTearDown(tester.view.reset);
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [databaseProvider.overrideWithValue(db)],
-        child: const MyApp(),
-      ),
+  testWidgets('one view resizes with fixed insets and no animation messages', (
+    tester,
+  ) async {
+    final host = await _settings(tester);
+    final view = host.view;
+    final tabs = host.tabs;
+    final config = view.creationParams as Map<String, Object>;
+    expect(
+      config.keys,
+      unorderedEquals([
+        'items',
+        'selected',
+        'dark',
+        'tint',
+        'expandHint',
+        'expandedWidth',
+      ]),
     );
-    await tester.pump();
-    await tester.pump();
-  }
+    expect(config['selected'], 'home');
+    expect(config['expandedWidth'], 360.0);
+    expect(host.updates.last['selected'], 'settings');
+    final count = host.updates.length;
+    final reservation = host.reservation;
+    expect(reservation, const Rect.fromLTWH(0, 776, 402, 98));
+    expect(host.frame, _expanded);
 
-  Future<_NativeBar> openSettings(WidgetTester tester) async {
-    final native = _NativeBar(tester);
-    tester.view.padding = const FakeViewPadding(bottom: 34);
-    tester.view.viewPadding = const FakeViewPadding(bottom: 34);
-    await startApp(tester);
-    await native.send('select', 'settings');
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(native.updates.last['selected'], 'settings');
-    return native;
-  }
+    await host.drag(-160);
+    await tester.pump(_half);
+    expect(host.frame.width, closeTo(211, 1));
+    expect(host.frame.height, 62);
+    expect(host.frame.topLeft, _expanded.topLeft);
+    expect(host.reservation, reservation);
+    expect(host.view, same(view));
+    await host.select('accounts'); // A late tap must not change the page.
+    await tester.pump(_half);
+    expect(host.frame, _closed);
+    expect(host.reservation, reservation);
+    expect(host.tabs, same(tabs));
 
-  Future<void> drag(
-    WidgetTester tester,
-    double dy, {
-    Offset start = const Offset(205, 550),
-  }) async {
-    await tester.dragFrom(start, Offset(0, dy));
-    await tester.pump();
-  }
+    await host.select('settings');
+    await tester.pump(_half);
+    expect(host.frame.width, closeTo(211, 1));
+    await tester.pump(_half);
+    expect(host.frame, _expanded);
+    expect(host.tabs.selectedIndex, 3);
+    expect(host.view, same(view));
+    expect(host.creations, 1);
+    expect(host.updates, hasLength(count));
+  }, variant: _ios);
+
+  testWidgets('rapid scroll reversals resume at the exact current width', (
+    tester,
+  ) async {
+    final host = await _settings(tester);
+    final count = host.updates.length;
+    await host.drag(-160);
+    await tester.pump(const Duration(milliseconds: 120));
+    final shrinking = host.frame;
+    expect(shrinking.width, inExclusiveRange(62, 360));
+    await host.drag(60);
+    expect(host.frame, shrinking);
+    await tester.pump(const Duration(milliseconds: 50));
+    final growing = host.frame;
+    expect(growing.width, inExclusiveRange(shrinking.width, 360));
+    await host.drag(-100);
+    expect(host.frame, growing);
+    await tester.pump(_duration);
+    expect(host.frame, _closed);
+
+    // The list receives drags right next to the collapsed capsule.
+    await host.drag(60, from: const Offset(100, 800));
+    await tester.pump(_duration);
+    expect(host.frame, _expanded);
+    expect(host.updates, hasLength(count));
+    expect(host.creations, 1);
+  }, variant: _ios);
 
   testWidgets(
-    'search reselect focuses the field and hidden search does not block back',
+    'the current item reverses an in-flight collapse without switching tabs',
     (tester) async {
-      final native = await openSettings(tester);
-      final l10n = AppLocalizations.of(tester.element(find.byType(IosTabBar)))!;
-      expect(find.text(l10n.schedule_unavailable_ios), findsOneWidget);
-      await native.send('select', 'search');
-      await tester.pump(const Duration(milliseconds: 300));
-      await native.send('select', 'search');
-      await tester.pump();
-      final field = find.byType(EditableText);
-      expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
-      await tester.enterText(field, 'saved query');
-      await tester.pump(const Duration(milliseconds: 500));
-      await native.send('select', 'accounts');
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(await navigatorKey.currentState!.maybePop(), isFalse);
-      await native.send('select', 'search');
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.widget<EditableText>(field).controller.text, 'saved query');
+      final host = await _settings(tester);
+      final count = host.updates.length;
+      await host.drag(-160);
+      await tester.pump(_half);
+      final midway = host.frame;
+      await host.select('settings');
+      expect(host.frame, midway);
+      await tester.pump(_half);
+      expect(host.frame, _expanded);
+      expect(host.updates, hasLength(count));
+      expect(host.tabs.selectedIndex, 3);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    variant: _ios,
   );
 
-  testWidgets(
-    'native tabs only narrow after confirmation, keeping height and selection',
-    (tester) async {
-      final native = await openSettings(tester);
-      final platformView = find.byType(UiKitView);
-      final bar = find.byType(IosTabBar);
-      final original = tester.widget<IosTabBar>(bar);
-      final expanded = tester.getRect(platformView);
-      expect(expanded.size, const Size(402, 98));
+  testWidgets('selection, resize and rail changes leave no stale tap handler', (
+    tester,
+  ) async {
+    final host = await _settings(tester);
+    final view = host.view;
+    await host.drag(-160);
+    await tester.pump(_half);
+    host.tabs.onTap(2);
+    await tester.pump();
+    await tester.pump(_duration);
+    expect(host.frame, _expanded);
+    expect(host.updates.last['selected'], 'accounts');
+    tester.view.physicalSize = const Size(390, 844);
+    await tester.pump();
+    expect(host.frame, const Rect.fromLTWH(21, 761, 348, 62));
+    expect(host.updates.last['expandedWidth'], 348.0);
+    expect(host.view, same(view));
 
-      await drag(tester, -160);
-      final request = native.updates.last;
-      expect(request['minimized'], isTrue);
-      expect(request['compactWidth'], 104.0);
-      expect(request.containsKey('buttonInset'), isFalse);
-      expect(request.containsKey('buttonSize'), isFalse);
-      expect(tester.getRect(platformView), expanded);
-      await native.send('didMinimize');
-      expect(
-        tester.getRect(platformView),
-        Rect.fromLTWH(0, expanded.top, 104, expanded.height),
-      );
-      expect(tester.getRect(bar), expanded);
-
-      await native.send('expand');
-      expect(tester.getRect(platformView), expanded);
-      expect(native.updates.last['minimized'], isFalse);
-      expect(native.updates.last['selected'], 'settings');
-      expect(tester.widget<IosTabBar>(bar), same(original));
-      expect(native.creations, 1);
-
-      final count = native.updates.length;
-      await native.send('didMinimize');
-      await native.send('expand');
-      expect(native.updates, hasLength(count));
-      expect(tester.getRect(platformView), expanded);
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
+    tester.view.physicalSize = const Size(874, 402);
+    await tester.pump();
+    await tester.pump(_duration);
+    expect(find.byType(UiKitView), findsNothing);
+    await host.select('settings');
+    expect(
+      tester.widget<NavigationRail>(find.byType(NavigationRail)).selectedIndex,
+      2,
+    );
+  }, variant: _ios);
 
   testWidgets(
-    'reversing a drag or switching tabs invalidates a pending minimization',
+    'reduced motion snaps, keyboard hides, accessible navigation stays open',
     (tester) async {
-      final native = await openSettings(tester);
-      final platformView = find.byType(UiKitView);
-      final expanded = tester.getRect(platformView);
-      await drag(tester, -160);
-      expect(native.updates.last['minimized'], isTrue);
-      await drag(tester, 60);
-      expect(native.updates.last['minimized'], isFalse);
-      await native.send('didMinimize');
-      expect(tester.getRect(platformView), expanded);
-
-      await drag(tester, -120);
-      await native.send('didMinimize');
-      expect(tester.getSize(platformView).width, 104);
-      // The empty space next to the single tab still belongs to the list.
-      await drag(tester, 60, start: Offset(250, expanded.top + 10));
-      expect(native.updates.last['minimized'], isFalse);
-      expect(tester.getRect(platformView), expanded);
-
-      await drag(tester, -100);
-      expect(native.updates.last['minimized'], isTrue);
-      tester.widget<IosTabBar>(find.byType(IosTabBar)).onTap(2);
-      await tester.pump();
-      await native.send('didMinimize');
-      expect(native.updates.last['minimized'], isFalse);
-      expect(native.updates.last['selected'], 'accounts');
-      expect(tester.getRect(platformView), expanded);
-      expect(native.creations, 1);
-
-      tester.view.physicalSize = const Size(874, 402);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(platformView, findsNothing);
-      await native.send('select', 'settings');
-      expect(
-        tester
-            .widget<NavigationRail>(find.byType(NavigationRail))
-            .selectedIndex,
-        2,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
-
-  testWidgets(
-    'keyboard and accessible navigation restore the full native bar',
-    (tester) async {
-      final native = await openSettings(tester);
-      final platformView = find.byType(UiKitView);
-      final expanded = tester.getRect(platformView);
-      await drag(tester, -160);
-      await native.send('didMinimize');
-      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
-      await tester.pump();
-      expect(platformView, findsNothing);
-      expect(native.updates.last['minimized'], isFalse);
-      tester.view.resetViewInsets();
-      await tester.pump();
-      expect(tester.getRect(platformView), expanded);
-
+      final host = await _settings(tester);
       final dispatcher = tester.binding.platformDispatcher;
       addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
       dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      await tester.pump();
+      await host.drag(-160);
+      expect(host.frame, _closed);
+      await host.select('settings');
+      expect(host.frame, _expanded);
+      await host.drag(-100);
+      expect(host.frame, _closed);
+
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pump();
+      expect(find.byType(UiKitView), findsNothing);
+      await host.select('home');
+      tester.view.resetViewInsets();
+      await tester.pump();
+      expect(host.frame, _expanded);
+      expect(host.tabs.selectedIndex, 3);
+
+      dispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(accessibleNavigation: true);
       await tester.pump();
-      await drag(tester, -100);
-      expect(native.updates.last['minimized'], isFalse);
-      expect(native.creations, 1);
+      await host.drag(-100);
+      await tester.pump(_duration);
+      expect(host.frame, _expanded);
+      expect(host.creations, 1);
     },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
+    variant: _ios,
+  );
+
+  testWidgets('search reselect focuses and hidden search preserves the query', (
+    tester,
+  ) async {
+    final host = await _settings(tester);
+    final l10n = AppLocalizations.of(tester.element(find.byType(IosTabBar)))!;
+    expect(find.text(l10n.schedule_unavailable_ios), findsOneWidget);
+    await host.select('search');
+    await tester.pump(_duration);
+    await host.select('search');
+    await tester.pump();
+    final field = find.byType(EditableText);
+    expect(tester.widget<EditableText>(field).focusNode.hasFocus, isTrue);
+    await tester.enterText(field, 'saved query');
+    await tester.pump(const Duration(milliseconds: 500));
+    await host.select('accounts');
+    await tester.pump(_duration);
+    expect(await navigatorKey.currentState!.maybePop(), isFalse);
+    await host.select('search');
+    await tester.pump(_duration);
+    expect(tester.widget<EditableText>(field).controller.text, 'saved query');
+  }, variant: _ios);
+
+  testWidgets(
+    'a rejected update drops the native view and keeps the selected page',
+    (tester) async {
+      final host = await _settings(tester);
+      host.accept = false;
+      await host.select('accounts');
+      await tester.pump();
+      expect(find.byType(UiKitView), findsNothing);
+      expect(
+        tester
+            .widget<CupertinoTabBar>(find.byType(CupertinoTabBar))
+            .currentIndex,
+        2,
+      );
+      await host.select('settings');
+      expect(host.tabs.selectedIndex, 2);
+    },
+    variant: _ios,
+  );
+
+  testWidgets(
+    'older iPhones keep a fixed Cupertino bar clear of the floating action and keyboard',
+    (tester) async {
+      final host = await _start(tester, supported: false);
+      final bar = find.byType(CupertinoTabBar);
+      tester.widget<CupertinoTabBar>(bar).onTap!(3);
+      await tester.pump();
+      await tester.pump(_duration);
+      final tabs = host.tabs;
+      await host.drag(-160);
+      await tester.pump(_duration);
+      expect(host.tabs, same(tabs));
+      expect(tester.getSize(bar).height, 84);
+      expect(host.creations, 0);
+
+      await tester.tap(
+        find.descendant(
+          of: bar,
+          matching: find.byIcon(Icons.people_alt_outlined),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(_duration);
+      expect(host.tabs.selectedIndex, 2);
+      expect(
+        tester.getBottomLeft(find.byType(FloatingActionButton)).dy,
+        lessThan(tester.getTopLeft(bar).dy),
+      );
+      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
+      await tester.pump();
+      expect(bar, findsNothing);
+      tester.view.resetViewInsets();
+      await tester.pump();
+      expect(host.tabs.selectedIndex, 2);
+    },
+    variant: _ios,
   );
 
   testWidgets('Android keeps Material navigation without probing UIKit', (
     tester,
   ) async {
-    var probes = 0;
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      const MethodChannel(_type),
-      (call) async {
-        probes++;
-        return true;
-      },
-    );
-    await startApp(tester);
+    final host = await _start(tester);
     final bar = find.byType(NavigationBar);
     tester.widget<NavigationBar>(bar).onDestinationSelected!(3);
     await tester.pump();
@@ -247,66 +355,10 @@ void main() {
     final l10n = AppLocalizations.of(tester.element(bar))!;
     expect(find.text(l10n.schedule_unavailable_ios), findsNothing);
     expect(find.text(l10n.scheduled_sync), findsOneWidget);
-    await drag(tester, -160);
-    expect(tester.widget<NavigationBar>(bar).selectedIndex, 3);
+    await host.drag(-160);
+    expect(original.selectedIndex, 3);
     expect(tester.widget<NavigationBar>(bar), same(original));
     expect(find.byType(IosTabBar), findsNothing);
-    expect(probes, 0);
+    expect(host.probes, 0);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
-
-  testWidgets(
-    'iPhone fallback keeps the account button clear and responds to the keyboard',
-    (tester) async {
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        const MethodChannel(_type),
-        (call) async => false,
-      );
-      tester.view.padding = const FakeViewPadding(bottom: 34);
-      tester.view.viewPadding = const FakeViewPadding(bottom: 34);
-      await startApp(tester);
-      final bar = find.byType(CupertinoTabBar);
-      expect(bar, findsOneWidget);
-      expect(tester.getSize(bar).height, 84);
-      tester.widget<CupertinoTabBar>(bar).onTap!(3);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      final original = tester.widget<IosTabBar>(find.byType(IosTabBar));
-      await drag(tester, -160);
-      expect(tester.widget<IosTabBar>(find.byType(IosTabBar)), same(original));
-      expect(tester.getSize(bar).height, 84);
-      await tester.tap(
-        find.descendant(
-          of: bar,
-          matching: find.byIcon(Icons.people_alt_outlined),
-        ),
-      );
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(tester.widget<IosTabBar>(find.byType(IosTabBar)).selectedIndex, 2);
-      expect(
-        tester.getBottomLeft(find.byType(FloatingActionButton)).dy,
-        lessThan(tester.getTopLeft(bar).dy),
-      );
-
-      tester.view.viewInsets = const FakeViewPadding(bottom: 320);
-      await tester.pump();
-      expect(bar, findsNothing);
-      tester.view.resetViewInsets();
-      await tester.pump();
-      expect(bar, findsOneWidget);
-      expect(tester.widget<IosTabBar>(find.byType(IosTabBar)).selectedIndex, 2);
-
-      tester.view.physicalSize = const Size(874, 402);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 300));
-      expect(bar, findsNothing);
-      expect(
-        tester
-            .widget<NavigationRail>(find.byType(NavigationRail))
-            .selectedIndex,
-        2,
-      );
-    },
-    variant: TargetPlatformVariant.only(TargetPlatform.iOS),
-  );
 }
